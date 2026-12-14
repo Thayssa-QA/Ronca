@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import postgres from 'postgres';
+
+const db = process.env.RONCA_TEST_DATABASE_URL;
+const jpg = Buffer.from([255, 216, 255, 224, 5, 2, 1, 255, 217]);
+
+async function iniciar(handler) {
+  const server = createServer(handler);
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return { server, url: `http://127.0.0.1:${server.address().port}` };
+}
+
+async function storageSimulado() {
+  const arquivos = new Map();
+  return iniciar(async (req, res) => {
+    const caminho = new URL(req.url, 'http://localhost').pathname;
+    const chave = caminho.split('/').slice(-2).join('/');
+    const bytes = arquivos.get(chave);
+    res.setHeader('Content-Type', 'application/json');
+    if (caminho.includes('/object/upload/sign/')) {
+      if (req.method === 'POST') return res.end(JSON.stringify({ url: `/object/upload/sign/ronca-anexos/${chave}?token=teste` }));
+      if (req.method === 'PUT') {
+        const partes = [];
+        for await (const parte of req) partes.push(parte);
+        arquivos.set(chave, { dados: Buffer.concat(partes), tipo: req.headers['content-type'] });
+        return res.end(JSON.stringify({ Key: `ronca-anexos/${chave}` }));
+      }
+    }
+    if (caminho.includes('/object/info/') && bytes) return res.end(JSON.stringify({ size: bytes.dados.length, content_type: bytes.tipo }));
+    if (caminho.includes('/object/sign/') && bytes) {
+      if (req.method === 'POST') return res.end(JSON.stringify({ signedURL: `/object/sign/ronca-anexos/${chave}?token=leitura` }));
+      res.setHeader('Content-Type', bytes.tipo);
+      return res.end(bytes.dados);
+    }
+    res.statusCode = 404;
+    res.end(JSON.stringify({ message: 'Arquivo ausente' }));
+  });
+}
+
+test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamento', { skip: !db }, async (t) => {
+  const origemDb = new URL(db);
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(origemDb.hostname), 'Use um PostgreSQL local dedicado para os testes.');
+  process.env.RONCA_DATABASE_URL = db;
+  process.env.RONCA_DB_SCHEMA = 'ronca_it_' + randomUUID().replaceAll('-', '').slice(0, 12);
+  process.env.RONCA_JWT_SECRET = 'chave-temporaria-exclusiva-para-testes-01234567890123';
+  process.env.RONCA_REGISTRATION = 'true';
+  const storage = await storageSimulado();
+  t.after(() => storage.server.close());
+  process.env.SUPABASE_URL = storage.url;
+  process.env.SUPABASE_SECRET_KEY = 'segredo-do-storage-simulado';
+  process.env.SUPABASE_STORAGE_BUCKET = 'ronca-anexos';
+  const env = { ...process.env, RONCA_MIGRATION_URL: db };
+  const admin = postgres(db, { max: 1, onnotice: () => {} });
+  t.after(async () => {
+    try { await admin`DROP SCHEMA ${admin(process.env.RONCA_DB_SCHEMA)} CASCADE`; }
+    finally { await admin.end(); }
+  });
+  execFileSync(process.execPath, ['scripts/migrate.mjs'], { env });
+  execFileSync(process.execPath, ['scripts/migrate.mjs'], { env });
+
+  const { default: handler } = await import('../api/index.js');
+  const { banco } = await import('../server/banco.js');
+  const app = await iniciar(handler);
+  t.after(async () => { await banco().end(); app.server.close(); });
+  const requisicao = (path, { method = 'GET', body, token, chave, redirect, rewrite = false } = {}) => {
+    const [rota, parametros = ''] = path.split('?');
+    const destino = rewrite ? '/api/index?' + new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(parametros)),
+      roncaRoute: rota }) : '/api/' + path;
+    const headers = token ? { Authorization: 'Bearer ' + token } : {};
+    if (body != null) headers['Content-Type'] = 'application/json';
+    if (chave) headers['Idempotency-Key'] = chave;
+    return fetch(app.url + destino, { method, body: body == null ? undefined : JSON.stringify(body), headers, redirect });
+  };
+  async function json(path, opcoes, esperado = 200) {
+    const res = await requisicao(path, opcoes);
+    const data = await res.json();
+    assert.equal(res.status, esperado, JSON.stringify(data));
+    return data;
+  }
+  const email = `${randomUUID()}@teste.local`;
+  const senha = 'Minha senha de teste!';
+  const { token } = await json('auth/cadastro', { method: 'POST', body: { nome: 'Oficina', email, senha }, rewrite: true }, 201);
+  const cadastro = (rota, body) => json(rota, { method: 'POST', body, token }, 201);
+  const editar = (rota, item, body, esperado = 200) => json(`${rota}/${item}`, { method: 'PATCH', body, token }, esperado);
+  const tipoServicoId = (await json('tipos-servicos', { token, rewrite: true })).itens[0].id;
+  const categoriaPeca = (await json('categorias-pecas', { token })).itens[0].id;
+  const categoriaProduto = (await json('categorias-produtos', { token })).itens[0].id;
+  const categoriaDespesa = (await json('categorias-despesas', { token })).itens[0].id;
+  assert.equal((await json('auth/login', { method: 'POST', body: { email, senha } })).usuario.nome, 'Oficina');
+  const veiculo = await cadastro('veiculos', { marca: 'Chevrolet', modelo: 'Opala', ano: 1974 });
+  const projeto = await cadastro('projetos', { nome: 'Projeto da oficina', veiculoId: veiculo.id, orcamento: 9000, valorHora: 60 });
+  const peca = await cadastro('pecas', { nome: 'Capô', codigo: 'F01', projetoId: projeto.id, categoriaId: categoriaPeca });
+  const etapa = await cadastro('etapas', { nome: 'Lixar', projetoId: projeto.id, tipoServicoId, pecaId: peca.id });
+  const checklist = await cadastro('checklists', { descricao: 'Conferir acabamento', etapaId: etapa.id });
+  await editar('etapas', etapa.id, { status: 'CONCLUIDO' }, 400);
+  await editar('checklists', checklist.id, { concluido: true });
+  await editar('etapas', etapa.id, { status: 'CONCLUIDO', versao: etapa.versao });
+  await editar('etapas', etapa.id, { prioridade: 'ALTA', versao: etapa.versao }, 409);
+
+  const produto = await cadastro('produtos', { nome: 'Primer', categoriaId: categoriaProduto, unidade: 'L' });
+  const data = '2026-12-14';
+  const despesa = await cadastro('despesas', { descricao: 'Compra', projetoId: projeto.id, categoriaId: categoriaDespesa,
+    data, dataPagamento: data, status: 'PAGA', quantidade: 10, valorUnitario: 12 });
+  assert.equal(despesa.valorTotal, 120);
+  const atividade = await cadastro('atividades', { descricao: '=Lixamento', projetoId: projeto.id, tipoServicoId, data,
+    inicio: '08:00', termino: '10:30', intervaloMinutos: 30, responsavel: 'Técnica', pecaIds: [peca.id] });
+  assert.equal(atividade.minutosEfetivos, 120);
+  await cadastro('movimentacoes', { produtoId: produto.id, tipo: 'ENTRADA', quantidade: 10, valorUnitario: 12, despesaId: despesa.id });
+  const pedido = { produtoId: produto.id, tipo: 'CONSUMO', quantidade: 3, atividadeId: atividade.id };
+  const chave = randomUUID();
+  const movimento = await json('movimentacoes', { method: 'POST', body: pedido, token, chave }, 201);
+  assert.equal((await json('movimentacoes', { method: 'POST', body: pedido, token, chave }, 201)).id, movimento.id);
+  const { resumo } = await json(`dashboard?projetoId=${projeto.id}&de=${data}&ate=${data}`, { token, rewrite: true });
+  assert.equal(resumo.desembolso, 120);
+  assert.equal(resumo.materiais, 36);
+  assert.equal(resumo.custoProjeto, 156);
+  assert.equal((await json(`atividades?pecaId=${peca.id}`, { token })).total, 1);
+  await Promise.all([1, 2].map(() => json(`movimentacoes/${movimento.id}/estorno`, { method: 'POST', token })));
+  assert.equal((await json(`produtos/${produto.id}`, { token })).quantidadeDisponivel, 10);
+
+  const outro = await json('auth/cadastro', { method: 'POST', body: { nome: 'Outra Oficina', email: 'outro-' + email, senha } }, 201);
+  await json(`projetos/${projeto.id}`, { token: outro.token }, 404);
+  await json('anexos/envios', { method: 'POST', body: { projetoId: projeto.id, nome: 'Foto.jpg', tamanho: jpg.length, tipo: 'image/jpeg' },
+    token: outro.token }, 404);
+  const envio = await cadastro('anexos/envios', { projetoId: projeto.id, nome: 'Foto.jpg', tamanho: jpg.length, tipo: 'image/jpeg' });
+  assert.equal((await fetch(envio.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpg })).status, 200);
+  const foto = await cadastro('anexos', { ticket: envio.ticket });
+  assert.equal((await cadastro('anexos', { ticket: envio.ticket })).id, foto.id);
+  const arquivo = await requisicao(`anexos/${foto.id}/arquivo`, { token });
+  assert.deepEqual(Buffer.from(await arquivo.arrayBuffer()), jpg);
+  await json(`anexos/${foto.id}/arquivo`, { token: outro.token, redirect: 'manual' }, 404);
+
+  const pdf = await requisicao('relatorios/financeiro/exportar?formato=pdf', { token });
+  assert.equal(pdf.status, 200);
+  assert.equal(Buffer.from(await pdf.arrayBuffer()).subarray(0, 4).toString(), '%PDF');
+  const csv = await requisicao('relatorios/horas/exportar?formato=csv', { token });
+  assert.equal(csv.status, 200);
+  assert.match(await csv.text(), /'=Lixamento/);
+});

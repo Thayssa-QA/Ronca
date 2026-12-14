@@ -1,0 +1,28 @@
+{
+  "name": "ronca-vercel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "workspaces": [
+    "frontend"
+  ],
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
+    "build": "npm run build --workspace frontend",
+    "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
+    "db:sql": "node --env-file-if-exists=.env.local scripts/migrate.mjs --sql",
+    "test": "node --test --experimental-test-isolation=none tests/*.test.js",
+    "db:demo": "node --env-file-if-exists=.env.local scripts/demo.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.109.0",
+    "bcryptjs": "^3.0.3",
+    "decimal.js": "^10.6.0",
+    "jose": "^6.2.0",
+    "pdf-lib": "^1.17.1",
+    "postgres": "^3.4.9"
+  }
+}

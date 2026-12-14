@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileText, Image, ImagePlus, Images, Trash2 } from 'lucide-react';
 import { api, baixar, dataBr, hoje, query } from './api.js';
 import { fases, rotulo } from './modelos.js';
@@ -79,8 +79,15 @@ function AnexoCard({ anexo, listas, aoAbrir }) {
   </button>;
 }
 
+function tipoPelaExtensao(nome) {
+  const ext = nome.split('.').at(-1).toLowerCase();
+  return { pdf: 'application/pdf', jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png',
+    gif: 'image/gif', webp: 'image/webp' }[ext] || 'application/octet-stream';
+}
+
 function Upload({ listas, erroListas, iniciais, aoFechar, aoSalvar }) {
   const [arquivo, setArquivo] = useState(null);
+  const envioAtual = useRef(null);
   const [valores, setValores] = useState(() => ({ data: hoje(), ...iniciais, fase: iniciais.fase || 'GERAL' }));
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -100,10 +107,35 @@ function Upload({ listas, erroListas, iniciais, aoFechar, aoSalvar }) {
     try {
       const dados = { nome: valores.nome || null, data: valores.data, fase: valores.fase };
       Object.keys(origem).filter((c) => c !== 'veiculoId').forEach((c) => { if (valores[c]) dados[c] = Number(valores[c]); });
-      const body = new FormData();
-      body.append('dados', new Blob([JSON.stringify(dados)], { type: 'application/json' }));
-      body.append('arquivo', arquivo);
-      await api('/anexos', { method: 'POST', body });
+      const { armazenamento } = await api('/auth/configuracao');
+      if (armazenamento === 'supabase') {
+        const tipo = arquivo.type || tipoPelaExtensao(arquivo.name);
+        const metadados = { ...dados, nome: dados.nome || arquivo.name, tamanho: arquivo.size, tipo };
+        const descricao = JSON.stringify(metadados);
+        if (envioAtual.current?.arquivo !== arquivo || envioAtual.current?.descricao !== descricao) {
+          const autorizacao = await api('/anexos/envios', { method: 'POST', body: metadados });
+          envioAtual.current = { ...autorizacao, arquivo, descricao, enviado: false };
+        }
+        const envio = envioAtual.current;
+        if (!envio.enviado) {
+          const resposta = await fetch(envio.url, {
+            method: 'PUT', body: arquivo, headers: { 'Content-Type': tipo, 'x-upsert': 'false' },
+          });
+          const erroEnvio = resposta.ok ? null : await resposta.json().catch(() => ({}));
+          const existe = /already exists|duplicate/i.test(erroEnvio?.message || erroEnvio?.error || '');
+          if (!resposta.ok && !existe) {
+            envioAtual.current = null;
+            throw new Error('O armazenamento não recebeu o arquivo. Verifique o formato e tente novamente.');
+          }
+          envio.enviado = true;
+        }
+        await api('/anexos', { method: 'POST', body: { ticket: envio.ticket } });
+      } else {
+        const body = new FormData();
+        body.append('dados', new Blob([JSON.stringify(dados)], { type: 'application/json' }));
+        body.append('arquivo', arquivo);
+        await api('/anexos', { method: 'POST', body });
+      }
       aoSalvar();
     } catch (e) { setErro(e.message); }
     finally { setEnviando(false); }

@@ -1,6 +1,6 @@
 # Diagrama entidade-relacionamento
 
-Cada registro de negócio pertence a uma conta por `owner_id`. O diagrama omite os vínculos de propriedade repetidos e os timestamps comuns. A coluna `excluido_em` controla o arquivamento, e `versao` dá suporte a atualizações concorrentes. Chaves estrangeiras compostas reforçam o vínculo à mesma conta entre tabelas de negócio. [Migrations Flyway](../backend/src/main/resources/db/migration)
+Cada registro de negócio pertence a uma conta por `owner_id`. O diagrama omite os vínculos de propriedade repetidos e os timestamps comuns. A coluna `excluido_em` controla o arquivamento, e `versao` dá suporte a atualizações concorrentes. Chaves estrangeiras compostas reforçam o vínculo à mesma conta entre tabelas de negócio. Na hospedagem Vercel, as tabelas ficam no schema privado `ronca` do Supabase por padrão, e cada anexo guarda a chave de um objeto do bucket privado. [Migrations Flyway](../backend/src/main/resources/db/migration)
 
 ## Projetos e trabalho
 

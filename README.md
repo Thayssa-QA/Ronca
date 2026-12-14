@@ -1,96 +1,86 @@
 # Ronca Oficina
 
-Sistema de gestão de restaurações automotivas com interface em português do Brasil, moeda BRL e fuso horário America/Recife. O frontend usa React e Vite. A API usa Java 21, Spring Boot, Spring Security, JWT, JPA/Hibernate e PostgreSQL com migrations Flyway. Fotografias e PDFs ficam no volume de arquivos, com metadados e vínculos no PostgreSQL.
+Gestão de restaurações automotivas em português do Brasil, com moeda BRL e fuso America/Recife. A Vercel entrega a interface React/Vite e a API Node.js no mesmo domínio. O Supabase fornece o PostgreSQL e o bucket privado de arquivos. A API mantém as contas, o JWT e o isolamento entre projetos.
 
-## Executar em desenvolvimento
+## Publicar na Vercel
 
-Use Java 21, Maven 3.9+, Node.js 22.12+ e PostgreSQL 16 ou compatível.
+### 1. Preparar o Supabase
 
-1. Crie o usuário e o banco a partir de uma sessão do PostgreSQL com permissão de administração. Escolha uma senha própria.
+Crie ou selecione um projeto Supabase. Em **Connect**, copie o endereço do **Transaction pooler** (porta 6543) para o ambiente da API. Para preparar o schema, use o **Session pooler** (porta 5432) ou a conexão direta quando houver IPv6. Substitua o marcador da senha pela senha do PostgreSQL e codifique na URL caracteres reservados, como `@` e `#`. Acrescente `?sslmode=require` à URI quando o Supabase ainda não o incluir. [Conexões PostgreSQL do Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
-   ```sql
-   CREATE ROLE ronca LOGIN PASSWORD 'sua-senha-local';
-   CREATE DATABASE ronca OWNER ronca;
-   ```
+Em **Storage**, crie um bucket chamado `ronca-anexos` com acesso **Private** e limite de arquivo de pelo menos 20 MB. A API usa a URL do projeto e uma chave secreta, disponível em **Settings → API Keys**. A chave fica nas variáveis da função. [Buckets privados](https://supabase.com/docs/guides/storage/buckets/fundamentals)
 
-2. Copie [.env.example](.env.example) para `.env`. Defina `RONCA_DB_PASSWORD` e substitua o valor de `RONCA_JWT_SECRET` pela saída de `openssl rand -hex 32`. Use um segredo diferente por ambiente.
-   O [script de preparação do banco](scripts/postgres-local.sql) também cria o usuário e o banco quando eles ainda não existem. Exporte `RONCA_DB_PASSWORD` e rode `psql -d postgres -f scripts/postgres-local.sql` com uma conta administradora.
+### 2. Aplicar o esquema antes do primeiro deploy
 
-3. Na raiz do código-fonte, inicie o backend.
-
-   ```bash
-   set -a
-   source .env
-   set +a
-   mvn -f backend/pom.xml spring-boot:run
-   ```
-
-4. Em outro terminal, inicie o frontend.
-
-   ```bash
-   cd frontend
-   npm ci
-   npm run dev
-   ```
-
-Abra [a interface local](http://127.0.0.1:5173/). Crie uma conta, cadastre um veículo e depois crie o projeto. O Swagger está em [Swagger UI](http://localhost:8080/swagger-ui/index.html) e o contrato em [OpenAPI JSON](http://localhost:8080/v3/api-docs).
-
-O cadastro público pode ser desabilitado com `RONCA_REGISTRATION=false` depois de criar as contas desejadas. O token expira em oito horas. Cada conta tem seu próprio conjunto de projetos, cadastros e anexos. O nome do responsável registrado no diário é um campo do diário.
-
-## Dados de demonstração
-
-Antes da primeira inicialização, defina `RONCA_DEMO=true` e escolha uma senha em `RONCA_DEMO_PASSWORD` com pelo menos 10 caracteres. Entre com o e-mail `demo@ronca.local` e essa senha. O carregador cria uma conta com três veículos, projetos, etapas com dependências, gastos, compras, estoque, diário e fotos de exemplo. Ele preserva a conta demonstrativa existente nos próximos reinícios. A variável de senha é usada na criação inicial. Use um banco separado para demonstração.
-
-## Docker com PostgreSQL externo
-
-O [Dockerfile](Dockerfile) compila React e Spring Boot, inclui o frontend no JAR e inicia a aplicação como usuário sem privilégios. Continue executando o PostgreSQL no host. No Docker Desktop, ou no Docker com suporte a `host-gateway`, use `host.docker.internal` no endereço da conexão. O banco precisa aceitar conexões do endereço de origem do container conforme a configuração local de rede e do PostgreSQL.
+Na raiz deste repositório, instale as dependências com Node.js 22.12 ou superior.
 
 ```bash
-docker build -t ronca-oficina .
-docker volume create ronca-arquivos
-docker run --name ronca-oficina -d \
-  --env-file .env \
-  --add-host=host.docker.internal:host-gateway \
-  -e RONCA_DB_URL=jdbc:postgresql://host.docker.internal:5432/ronca \
-  -e RONCA_STORAGE=/app/uploads \
-  -v ronca-arquivos:/app/uploads \
-  -p 127.0.0.1:8080:8080 ronca-oficina
+npm ci
+cp .env.example .env.local
 ```
 
-Na configuração Linux com rede do host, substitua `--add-host`, a URL acima e `-p` por `--network host`. Nesse caso, o endereço `localhost` da variável do arquivo de ambiente resolve para o host. Use [a aplicação empacotada](http://localhost:8080/) e preserve tanto o banco quanto o volume de arquivos nas rotinas de backup. Se o navegador for acessar a API por outra origem, configure a lista explícita em `RONCA_ORIGINS`.
+Preencha `RONCA_MIGRATION_URL` em `.env.local` com a URI do **Session pooler** e execute:
 
-## Fluxos de trabalho
+```bash
+npm run db:migrate
+```
 
-- Planeje as etapas das peças com prazo, dependências, peso e complexidade. O Kanban aceita arrastar cartões ou alterar seu status pelo seletor. Etapas e pendências têm checklists próprios.
-- Registre as horas do diário com intervalo, peças e ferramentas. Use a ação **Consumo da atividade** para baixar materiais. O histórico de estoque preserva o preço unitário aplicado na baixa e o estorno repõe o saldo.
-- Para compras de materiais destinados ao estoque, registre a despesa com destinação **Compra para estoque** e vincule o lançamento ao registrar a entrada. Para um insumo aplicado diretamente e sem trânsito no estoque, selecione **Aplicação direta no projeto**. A despesa vinculada e a entrada precisam ter o mesmo valor total.
-- O caixa usa a data do pagamento. O custo do projeto soma despesas diretas incorridas, materiais efetivamente consumidos e mão de obra própria estimada. A taxa própria é definida por projeto e registrada na atividade quando ela é criada. O valor informado no cadastro da peça serve para acompanhamento da peça. Os valores consolidados usam os lançamentos e consumos associados.
-- O avanço geral considera a soma de `peso × complexidade` das etapas concluídas dividida pela soma das etapas incluídas no filtro. Quando já existe progresso, a projeção usa a divisão do custo acumulado pelo progresso e mantém o mínimo do custo atual somado às despesas previstas. O tempo de uma atividade com várias peças é rateado nas classificações por peça e categoria.
-- Na galeria, vincule fotos a um projeto, peça, etapa ou atividade. Use as fases **Antes** e **Depois** para comparar fotos. Comprovantes e manuais são aceitos em PDF. A data de compra, registros de desembolso e eventos do diário são tratados como datas locais.
-- Use os filtros de relatórios para exportar PDF ou CSV. A documentação descreve as regras e as rotas. [Documentação da API](docs/api.md)
+O comando cria o schema privado `ronca` e aplica as migrations versionadas. Ele pode ser executado novamente para aplicar pendências. Também é possível gerar o SQL com `npm run --silent db:sql > ronca-schema.sql` e executar seu conteúdo no **SQL Editor** do Supabase. Use um dos dois métodos.
+
+Se já houver dados em outro PostgreSQL, importe uma cópia das tabelas para o Supabase antes de iniciar a aplicação. O padrão é o schema `ronca`. Se o banco existente foi restaurado no schema `public`, configure `RONCA_DB_SCHEMA=public` para a migração e para a Vercel. As migrations identificam a tabela de histórico do Flyway e reaproveitam as versões já aplicadas. Arquivos existentes precisam ser copiados do diretório de uploads para o bucket privado, usando o caminho `owner_id/chave` indicado na tabela `anexos`.
+
+### 3. Configurar o projeto na Vercel
+
+Importe o repositório ou reutilize o projeto existente. Em **Settings → Build and Deployment**, selecione a raiz do repositório, onde está [vercel.json](vercel.json). Use **Vite** como preset e **Node.js 22.x**. A configuração do repositório instala com `npm ci`, executa `npm run build`, publica `frontend/dist` e encaminha `/api/*` à função Node.js.
+
+Em **Settings → Environment Variables**, cadastre no ambiente **Production**:
+
+| Variável | Valor |
+| --- | --- |
+| `RONCA_DATABASE_URL` | URI do **Transaction pooler** do Supabase com senha e SSL |
+| `RONCA_JWT_SECRET` | Segredo estável com pelo menos 32 bytes. Gere com `openssl rand -hex 32` |
+| `SUPABASE_URL` | URL do projeto, como `https://referencia.supabase.co` |
+| `SUPABASE_SECRET_KEY` | Chave **Secret** do projeto Supabase. Uma chave legada `service_role` também funciona sob o nome `SUPABASE_SERVICE_ROLE_KEY` |
+| `SUPABASE_STORAGE_BUCKET` | Opcional. O padrão é `ronca-anexos` |
+| `RONCA_DB_SCHEMA` | Opcional. O padrão é `ronca` |
+| `RONCA_REGISTRATION` | Opcional. O padrão permite cadastro. Use `false` após cadastrar as contas desejadas |
+
+A URI de migração é usada no terminal ou no SQL Editor. Para **Preview**, configure um banco e bucket de teste se precisar que os previews sejam interativos. As variáveis da API são lidas no servidor.
+
+Envie o commit para a branch de produção configurada na Vercel e gere um novo deploy. Depois, abra `/api/saude` para confirmar a conexão com o PostgreSQL. A rota deve retornar `{"status":"ok"}`. Crie uma conta e cadastre um veículo e seu projeto. O contrato REST está em `/api/openapi.json` e na [documentação dos endpoints](docs/api.md).
+
+Para ativar os dados fictícios em um ambiente de demonstração, defina `RONCA_DEMO_PASSWORD` no arquivo local e execute `npm run db:demo` após as migrations. Entre com `demo@ronca.local` e a senha escolhida. A variável `RONCA_DEMO=true` na Vercel exibe o atalho de demonstração na tela de login.
+
+## Desenvolvimento local
+
+Preencha em `.env.local` as mesmas variáveis da API, apontando para um ambiente Supabase de desenvolvimento, e use:
+
+```bash
+npm run dev
+```
+
+O Vite serve a interface em [127.0.0.1:5173](http://127.0.0.1:5173/) e encaminha `/api` à função local em `127.0.0.1:8080`. O backend legado em Java está disponível em [backend](backend) para manutenção do ambiente original e consulta às regras. O deploy Vercel usa [api/index.js](api/index.js), [server](server) e as migrations SQL compartilhadas.
+
+## Fluxos preservados
+
+- Planeje as etapas das peças com prazo, dependências, peso e complexidade. O Kanban aceita arrastar cartões ou alterar o status pelo seletor.
+- Registre as horas do diário com intervalo, peças e ferramentas. Use **Consumo da atividade** para baixar materiais. O histórico preserva o preço aplicado e o estorno repõe o saldo.
+- Classifique como **Compra para estoque** as despesas destinadas ao estoque e vincule o lançamento à entrada. A despesa e a entrada precisam ter o mesmo valor total.
+- O caixa usa a data do pagamento. O custo do projeto soma despesas diretas, materiais efetivamente consumidos e mão de obra própria estimada.
+- Na galeria, a API autoriza o envio e o navegador transfere o arquivo direto ao bucket privado. Após verificar o arquivo, a API registra os metadados. O download exige autenticação no Ronca e usa uma URL assinada de curta duração.
+- Exporte os relatórios em PDF ou CSV na área de relatórios.
 
 ## Testes
 
 ```bash
-mvn -f backend/pom.xml test
-npm --prefix frontend run build
+npm test
+npm run build
 ```
 
-Crie um banco PostgreSQL separado e vazio, por exemplo `ronca_test`, para os testes de integração. Eles gravam dados fictícios nesse banco.
+Para a suíte integrada, disponibilize um PostgreSQL local dedicado. O teste cria e remove um schema temporário, e simula o contrato HTTP do Supabase Storage.
 
 ```bash
-RONCA_TEST_DB_URL=jdbc:postgresql://localhost:5432/ronca_test \
-RONCA_TEST_DB_USER=ronca RONCA_TEST_DB_PASSWORD='sua-senha-local' \
-mvn -f backend/pom.xml test
+RONCA_TEST_DATABASE_URL=postgresql://ronca:senha@127.0.0.1:5432/ronca_test npm test
 ```
 
-A suíte cobre cálculo da jornada, progresso ponderado, estoque concorrente, estorno, baixa e reabertura de despesas, controle de versão, checklists, exportação e isolamento entre contas.
-
-## Estrutura
-
-- [Frontend React](frontend/src)
-- [Backend Java](backend/src/main/java/br/com/ronca)
-- [Migrations PostgreSQL](backend/src/main/resources/db/migration)
-- [Diagrama entidade-relacionamento](docs/modelagem.md)
-- [Contrato REST e exemplos](docs/api.md)
-- [Testes automatizados](backend/src/test/java/br/com/ronca)
+Confira também a [modelagem PostgreSQL](docs/modelagem.md) e as [imagens demonstrativas](docs/imagens.md).

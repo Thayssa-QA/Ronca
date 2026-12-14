@@ -95,6 +95,7 @@ export function Relatorios({ parametros, notificar }) {
 }
 
 export function Configuracoes({ usuario, alterarUsuario, tema, alterarTema, notificar }) {
+  const config = useDados('/auth/configuracao');
   const [nome, setNome] = useState(usuario.nome);
   const [senhaAtual, setSenhaAtual] = useState('');
   const [novaSenha, setNovaSenha] = useState('');
@@ -136,7 +137,7 @@ export function Configuracoes({ usuario, alterarUsuario, tema, alterarTema, noti
         </div>
       </Cartao>
       <Cartao titulo="API e auditoria" acao={<Shield size={20} />}>
-        <div className="config-preferencias"><a className="botao" href="/swagger-ui/index.html" target="_blank" rel="noreferrer">Swagger / OpenAPI <ArrowUpRight size={16} /></a>
+        <div className="config-preferencias"><a className="botao" href={config.dados?.armazenamento === 'supabase' ? '/api/openapi.json' : '/swagger-ui/index.html'} target="_blank" rel="noreferrer">OpenAPI <ArrowUpRight size={16} /></a>
           <a className="botao" href="#/auditoria">Consultar auditoria <ArrowUpRight size={16} /></a></div>
       </Cartao>
     </div>

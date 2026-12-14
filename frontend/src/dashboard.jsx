@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Activity, ArrowUpRight, CarFront, ChartNoAxesColumnIncreasing, CircleDollarSign,
-  ClipboardCheck, Clock3, Filter, Gauge, PackageCheck, Plus, Wrench } from 'lucide-react';
+import {
+  Activity, ArrowUpRight, CarFront, ChartNoAxesColumnIncreasing, CircleDollarSign,
+  ClipboardCheck, Clock3, Filter, Gauge, PackageCheck, Plus, Wrench
+} from 'lucide-react';
 import { dataBr, horas, hoje, moeda, numero, porcento, query, tituloMes } from './api.js';
 import { Carregando, Cabecalho, Cartao, Etiqueta, Falha, Selecao, Vazio, opcoesRegistro, useArquivo, useDados, useListas } from './ui.jsx';
 import { Calendario, Gantt } from './planejamento.jsx';
@@ -149,7 +151,7 @@ export function Dashboard({ parametros, revisao }) {
       <div className="grade-dashboard">
         <Cartao titulo="Orçamento previsto × desembolso" descricao={`${porcento(r.orcamentoUsado)} do orçamento utilizado`}>
           <Ranking itens={[{ nome: 'Orçamento previsto', valor: r.orcamento }, { nome: 'Desembolso', valor: r.desembolso },
-            { nome: 'Custo do projeto', valor: r.custoProjeto }, { nome: 'Projeção de custo final', valor: r.projecao }]} formato={moeda} />
+          { nome: 'Custo do projeto', valor: r.custoProjeto }, { nome: 'Projeção de custo final', valor: r.projecao }]} formato={moeda} />
           <Indicadores itens={[
             ['Saldo do orçamento', moeda(r.saldo)], ['Despesas previstas', moeda(r.previsto)], ['A pagar', moeda(r.pendente)],
             ['Compras de materiais pagas', moeda(r.gastosMateriais)], ['Materiais consumidos', moeda(r.materiais)], ['Ferramentas e equipamentos pagos', moeda(r.ferramentas)],

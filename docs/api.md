@@ -1,6 +1,6 @@
 # API REST
 
-Envie `Authorization: Bearer <token>` aos endpoints protegidos. As rotas seguem o prefixo `/api`. O Swagger UI fica em `/swagger-ui/index.html`, e o documento gerado em `/v3/api-docs`. Datas usam `AAAA-MM-DD`, horários locais usam `HH:mm`, e instantes de auditoria são ISO 8601. Valores monetários são transmitidos como números JSON em BRL.
+Envie `Authorization: Bearer <token>` aos endpoints protegidos. As rotas seguem o prefixo `/api`. Na Vercel, o contrato OpenAPI fica em `/api/openapi.json`. Consulte `/api/saude` para verificar se as tabelas estão acessíveis. Datas usam `AAAA-MM-DD`, horários locais usam `HH:mm`, e instantes de auditoria são ISO 8601. Valores monetários são transmitidos como números JSON em BRL.
 
 ## Conta
 
@@ -74,7 +74,11 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 ## Arquivos
 
-`POST /api/anexos` recebe duas partes multipart. Envie `arquivo` como PDF, JPEG, PNG, GIF ou WebP e `dados` com `Content-Type: application/json`. O limite é de 20 MB por arquivo.
+A API libera uploads de até 20 MB para JPEG, PNG, GIF, WebP e PDF. Os bytes vão diretamente do navegador ao bucket privado do Supabase.
+
+1. Faça `POST /api/anexos/envios` com os metadados. A resposta contém uma `url` assinada e um `ticket` de confirmação.
+2. Envie o arquivo por `PUT` à `url`, com o `Content-Type` declarado. Esse envio usa a autorização da URL assinada.
+3. Faça `POST /api/anexos` com `{"ticket":"..."}` e o JWT da aplicação. O servidor verifica o objeto e cria o registro. Repetir a confirmação retorna o mesmo registro.
 
 ```json
 {
@@ -82,11 +86,13 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
   "pecaId": 3,
   "data": "2026-12-14",
   "fase": "ANTES",
-  "nome": "Paralama antes da restauração.webp"
+  "nome": "Paralama antes da restauração.webp",
+  "tipo": "image/webp",
+  "tamanho": 125734
 }
 ```
 
-`etapaId`, `atividadeId` e `despesaId` são vínculos opcionais adicionais. As fases disponíveis são `GERAL`, `ANTES`, `DURANTE`, `DEPOIS`, `DANO`, `DOCUMENTO`, `NOTA_FISCAL`, `MANUAL`. Baixe pelo endpoint autenticado `GET /api/anexos/{id}/arquivo`. O arquivamento oculta o metadado e o download, preservando o arquivo para retenção local.
+`etapaId`, `atividadeId` e `despesaId` são vínculos opcionais adicionais. As fases aceitas são `GERAL`, `ANTES`, `DURANTE`, `DEPOIS`, `DANO`, `DOCUMENTO`, `NOTA_FISCAL` e `MANUAL`. `GET /api/anexos/{id}/arquivo` valida o JWT e a conta proprietária, depois redireciona para uma URL assinada por 60 segundos. O arquivamento oculta o metadado e o download, e preserva o objeto no armazenamento.
 
 ## Indicadores e relatórios
 
