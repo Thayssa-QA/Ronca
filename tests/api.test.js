@@ -140,4 +140,43 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
   const csv = await requisicao('relatorios/horas/exportar?formato=csv', { token });
   assert.equal(csv.status, 200);
   assert.match(await csv.text(), /'=Lixamento/);
+
+  await t.test('importa uma nota mista com estoque, rollback e repetição segura', async () => {
+    const categoriaFerramenta = (await json('categorias-ferramentas', { token })).itens[0].id;
+    const itens = [
+      { tipo: 'ferramentas', nome: 'Chave combinada', marca: 'Marca de teste', dataCompra: data,
+        categoriaId: categoriaFerramenta, quantidade: '2', valorUnitario: '12.50' },
+      { tipo: 'produtos', nome: 'Líquido de polimento', dataCompra: data, categoriaId: categoriaProduto,
+        quantidade: '2.5', valorUnitario: '10.05', unidade: 'L' },
+      { tipo: 'pecas', nome: 'Paralama', marca: 'Marca de teste', dataCompra: data, categoriaId: categoriaPeca,
+        projetoId: projeto.id, codigo: 'NF-001', quantidade: '1', valorUnitario: '240' },
+    ];
+    const chave = randomUUID();
+    const enviar = (itens, esperado, credencial = token) => json('importacoes/notas',
+      { method: 'POST', body: { itens }, token: credencial, chave, rewrite: true }, esperado);
+
+    await enviar(itens, 401, '');
+    await enviar([itens[0], itens[1], { ...itens[2], projetoId: 999999 }], 404);
+    assert.equal((await json('ferramentas?q=Chave+combinada', { token })).total, 0);
+    assert.equal((await json('produtos?q=polimento', { token })).total, 0);
+    await enviar([{ ...itens[0], quantidade: '2.5' }], 400);
+
+    const [resultado, repeticao] = await Promise.all([enviar(itens, 201), enviar(itens, 201)]);
+    assert.deepEqual(repeticao, resultado);
+    await enviar([{ ...itens[0], nome: 'Outro item' }], 409);
+    const [ferramenta, produtoNovo, pecaNova] = await Promise.all(resultado.registros.map(({ tipo, id }) => json(`${tipo}/${id}`, { token })));
+    assert.equal(ferramenta.valorAquisicao, 25);
+    assert.equal(ferramenta.dataAquisicao, data);
+    assert.equal(ferramenta.quantidade, 2);
+    assert.equal(produtoNovo.quantidadeDisponivel, 2.5);
+    assert.equal(produtoNovo.valorUnitario, 10.05);
+    const movimentos = await json(`movimentacoes?produtoId=${produtoNovo.id}`, { token });
+    assert.equal(movimentos.total, 1);
+    assert.equal(movimentos.itens[0].tipo, 'ENTRADA');
+    assert.equal(pecaNova.marca, 'Marca de teste');
+    assert.equal(pecaNova.dataCompra, data);
+    assert.equal(pecaNova.valorCompra, 240);
+    assert.equal(pecaNova.quantidadeCompra, 1);
+    assert.equal(pecaNova.custoRealizado, 0);
+  });
 });

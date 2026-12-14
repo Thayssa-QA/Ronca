@@ -16,6 +16,17 @@ function rotaEscrita(summary, schema, status = 201) {
 
 function objeto(propriedades) { return { type: 'object', properties: propriedades }; }
 
+const texto = { type: 'string' };
+const decimalNota = { oneOf: [formato.moeda, texto] };
+const itemNota = {
+  ...objeto({
+    tipo: { type: 'string', enum: ['ferramentas', 'pecas', 'produtos'] },
+    nome: texto, marca: texto, dataCompra: formato.data, quantidade: decimalNota, valorUnitario: decimalNota,
+    categoriaId: formato.id, projetoId: formato.id, codigo: texto, unidade: texto,
+  }),
+  required: ['tipo', 'nome', 'dataCompra', 'quantidade', 'valorUnitario', 'categoriaId'],
+};
+
 export function openapi() {
   const partes = {
     '/api/auth/login': { post: { ...rotaEscrita('Autenticar conta', objeto({ email: { type: 'string' }, senha: { type: 'string' } }), 200), security: [] } },
@@ -31,6 +42,12 @@ export function openapi() {
       parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }], responses: { 302: resposta('Redirecionamento assinado') } } },
     '/api/movimentacoes/{id}/estorno': { post: { summary: 'Estornar consumo', security: seg,
       parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }], responses: { 200: resposta('Sucesso') } } },
+    '/api/importacoes/notas': { post: {
+      ...rotaEscrita('Cadastrar itens revisados de uma nota fiscal', {
+        ...objeto({ itens: { type: 'array', minItems: 1, maxItems: 50, items: itemNota } }), required: ['itens'],
+      }),
+      parameters: [{ in: 'header', name: 'Idempotency-Key', required: true, schema: { type: 'string', format: 'uuid' } }],
+    } },
     '/api/relatorios/{tipo}/exportar': { get: { summary: 'Exportar relatório', security: seg,
       parameters: [{ in: 'path', name: 'tipo', required: true, schema: { type: 'string', enum: Object.keys(titulos) } },
         { in: 'query', name: 'formato', schema: { type: 'string', enum: ['csv', 'pdf'] } }],

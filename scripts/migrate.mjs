@@ -56,7 +56,7 @@ BEGIN
     FOREACH nome IN ARRAY ARRAY['perfis','usuarios','fornecedores','categorias_pecas','categorias_produtos','categorias_ferramentas',
     'categorias_despesas','tipos_servicos','veiculos','projetos','pecas','etapas_restauracao','atividades','produtos','ferramentas',
     'manutencoes_ferramentas','despesas','pagamentos','pendencias','checklists','movimentacoes_estoque','consumo_produtos','anexos',
-    'historico_status','auditoria','atividades_pecas','atividades_ferramentas','dependencias_etapas','versoes_schema'] LOOP
+    'historico_status','auditoria','atividades_pecas','atividades_ferramentas','dependencias_etapas','versoes_schema','importacoes_notas'] LOOP
         EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', nome);
         FOREACH papel IN ARRAY ARRAY['anon','authenticated'] LOOP
             IF EXISTS (SELECT FROM pg_roles WHERE rolname = papel) THEN

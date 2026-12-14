@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, CalendarDays, ChevronRight, ClipboardList, Columns3, Edit3, Eye, Filter, Image, List, Package,
+import { BookOpen, CalendarDays, ChevronRight, ClipboardList, Columns3, Edit3, Eye, FileScan, Filter, Image, List, Package,
   Plus, RotateCcw, Search, Trash2, Wrench } from 'lucide-react';
 import { api, dataBr, horas, moeda, navegar, numero, query } from './api.js';
+import { ImportarNota, tiposImportacao } from './importar-nota.jsx';
 import { modelos, nomeRegistro, opcao, ref, rotulo } from './modelos.js';
 import { Carregando, Dialogo, Etiqueta, Falha, Paginas, Selecao, Vazio, opcoes, opcoesRegistro, useDados, useListas } from './ui.jsx';
 
@@ -244,6 +245,8 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
             type="button" aria-expanded={avancados} onClick={() => setAvancados(!avancados)}><Filter size={16} />Filtros</button>}
           {rota === 'atividades' && <button className="botao" type="button" onClick={() => setVisao(visao === 'linha' ? 'tabela' : 'linha')}>
             {visao === 'linha' ? <List size={16} /> : <BookOpen size={16} />}{visao === 'linha' ? 'Tabela' : 'Linha do tempo'}</button>}
+          {tiposImportacao.some(({ id }) => id === rota) && <button className="botao" type="button" onClick={() => setModal({ tipo: 'importar' })}>
+            <FileScan size={17} />Importar nota fiscal</button>}
           {podeCriar && <button className="botao primario" type="button" onClick={() => setModal({ tipo: 'novo' })}>
             <Plus size={18} />{modelo.acao || `Cadastrar ${modelo.singular}`}</button>}
         </div>
@@ -279,6 +282,8 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
         aoEstornar={() => { setErro(''); setModal({ tipo: 'estorno', registro: selecionado }); }} />}
     {['novo', 'editar'].includes(modal?.tipo) && <Editor key={`${rota}-${modal.registro?.id || 'novo'}`} rota={rota} registro={modal.registro}
       iniciais={parametros} aoFechar={fechar} aoSalvar={() => { notificar('Registro salvo.'); fechar(); atualizar(); }} />}
+    {modal?.tipo === 'importar' && <ImportarNota rota={rota} projetoId={filtros.projetoId} aoFechar={fechar}
+      aoSalvar={(total) => { notificar(total === 1 ? '1 item importado.' : `${total} itens importados.`); setPagina(0); fechar(); atualizar(); }} />}
     {['excluir', 'estorno'].includes(modal?.tipo) && <Dialogo titulo={modal.tipo === 'excluir' ? 'Arquivar registro' : 'Estornar consumo'} aoFechar={fechar}>
       <div className="formulario"><p>{modal.tipo === 'excluir' ? `Arquivar “${nomeRegistro(rota, modal.registro)}”?` :
         'A quantidade retornará ao estoque e será retirada do custo da atividade.'}</p>

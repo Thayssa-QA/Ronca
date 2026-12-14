@@ -343,36 +343,40 @@ async function sincronizarPagamento(tx, owner, despesa) {
 }
 
 export async function salvar(nome, owner, identificador, corpo) {
-  if (recurso(nome).somenteLeitura) invalido('Use a operação específica deste recurso.');
   return banco().begin(async (tx) => {
     await bloquear(tx, owner);
-    const anterior = identificador ? await obter(tx, nome, owner, identificador) : {};
-    if (Object.hasOwn(corpo, 'versao') && (typeof corpo.versao !== 'number' || corpo.versao !== anterior.versao)) {
-      conflito('O registro foi alterado. Atualize a página.');
-    }
-    const { result, links } = lerCampos(nome, corpo, anterior);
-    const fixos = { etapas: ['projetoId', 'pecaId'], checklists: ['etapaId', 'pendenciaId'], manutencoes: ['ferramentaId'] };
-    for (const chave of fixos[nome] || ['projetoId']) {
-      if (anterior.id && Object.hasOwn(result, chave) && anterior[chave] !== result[chave]) invalido(`O vínculo ${chave} é definido no cadastro.`);
-    }
-    for (const [chave, relacao] of Object.entries(relacoes)) {
-      if (relacao.recurso === nome && !Object.hasOwn(links, chave)) {
-        links[chave] = anterior.id ? (await associacoes(tx, chave, owner, [anterior.id])).get(anterior.id) || [] : [];
-      }
-    }
-    await validarVinculos(tx, nome, owner, { ...anterior, ...result });
-    await aplicarRegras(tx, nome, owner, result, anterior, links);
-    const registro = anterior.id ? await atualizar(tx, nome, owner, anterior.id, result) : await inserir(tx, nome, { ownerId: owner, ...result });
-    for (const [chave, ids] of Object.entries(links)) await substituir(tx, chave, registro.id, ids);
-    if (nome === 'despesas') await sincronizarPagamento(tx, owner, registro);
-    if (nome === 'manutencoes') await atualizarManutencao(tx, owner, registro.ferramentaId);
-    if (registro.status && registro.status !== anterior.status) {
-      await inserir(tx, 'historico-status', { ownerId: owner, recurso: nome, registroId: registro.id,
-        anterior: anterior.status || null, atual: registro.status, projetoId: nome === 'projetos' ? registro.id : registro.projetoId ?? null });
-    }
-    await auditar(tx, owner, anterior.id ? 'ATUALIZAR' : 'CRIAR', nome, registro.id);
-    return { ...dto(nome, registro), ...links };
+    return salvarEmTransacao(tx, nome, owner, identificador, corpo);
   });
+}
+
+export async function salvarEmTransacao(tx, nome, owner, identificador, corpo) {
+  if (recurso(nome).somenteLeitura) invalido('Use a operação específica deste recurso.');
+  const anterior = identificador ? await obter(tx, nome, owner, identificador) : {};
+  if (Object.hasOwn(corpo, 'versao') && (typeof corpo.versao !== 'number' || corpo.versao !== anterior.versao)) {
+    conflito('O registro foi alterado. Atualize a página.');
+  }
+  const { result, links } = lerCampos(nome, corpo, anterior);
+  const fixos = { etapas: ['projetoId', 'pecaId'], checklists: ['etapaId', 'pendenciaId'], manutencoes: ['ferramentaId'] };
+  for (const chave of fixos[nome] || ['projetoId']) {
+    if (anterior.id && Object.hasOwn(result, chave) && anterior[chave] !== result[chave]) invalido(`O vínculo ${chave} é definido no cadastro.`);
+  }
+  for (const [chave, relacao] of Object.entries(relacoes)) {
+    if (relacao.recurso === nome && !Object.hasOwn(links, chave)) {
+      links[chave] = anterior.id ? (await associacoes(tx, chave, owner, [anterior.id])).get(anterior.id) || [] : [];
+    }
+  }
+  await validarVinculos(tx, nome, owner, { ...anterior, ...result });
+  await aplicarRegras(tx, nome, owner, result, anterior, links);
+  const registro = anterior.id ? await atualizar(tx, nome, owner, anterior.id, result) : await inserir(tx, nome, { ownerId: owner, ...result });
+  for (const [chave, ids] of Object.entries(links)) await substituir(tx, chave, registro.id, ids);
+  if (nome === 'despesas') await sincronizarPagamento(tx, owner, registro);
+  if (nome === 'manutencoes') await atualizarManutencao(tx, owner, registro.ferramentaId);
+  if (registro.status && registro.status !== anterior.status) {
+    await inserir(tx, 'historico-status', { ownerId: owner, recurso: nome, registroId: registro.id,
+      anterior: anterior.status || null, atual: registro.status, projetoId: nome === 'projetos' ? registro.id : registro.projetoId ?? null });
+  }
+  await auditar(tx, owner, anterior.id ? 'ATUALIZAR' : 'CRIAR', nome, registro.id);
+  return { ...dto(nome, registro), ...links };
 }
 
 export async function arquivar(nome, owner, identificador) {

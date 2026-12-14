@@ -2,6 +2,7 @@ import { banco, tabela } from '../server/banco.js';
 import { autenticar, cadastro, configuracao, editarConta, login, perfil } from '../server/contas.js';
 import { baixarAnexo, autorizarEnvio, concluirEnvio } from '../server/arquivos.js';
 import { movimentar, estornar } from '../server/estoque.js';
+import { importarNota } from '../server/notas.js';
 import { painel } from '../server/painel.js';
 import { relatorio } from '../server/relatorios.js';
 import { apresentar, arquivar, listar, obter, salvar } from '../server/registros.js';
@@ -107,6 +108,9 @@ export default async function handler(req, res) {
     if (rota === 'movimentacoes' && metodo === 'POST') {
       if (terceiro === 'estorno') return json(res, await estornar(owner, id(segundo)));
       if (!segundo) return json(res, await movimentar(owner, await lerCorpo(req), req.headers['idempotency-key'] || null), 201);
+    }
+    if (rota === 'importacoes' && segundo === 'notas' && !terceiro && metodo === 'POST') {
+      return json(res, await importarNota(owner, await lerCorpo(req), req.headers['idempotency-key']), 201);
     }
     if (!Object.hasOwn(recursos, rota) || terceiro) ausente();
     if (metodo === 'GET') {

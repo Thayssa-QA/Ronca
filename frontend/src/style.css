@@ -291,6 +291,15 @@ tbody tr:hover { background: color-mix(in srgb, var(--superficie-2) 45%, transpa
 .total-formulario { display: flex; justify-content: space-between; padding: 11px; border: 1px solid var(--linha); border-radius: 7px; background: var(--fundo); }
 .total-formulario span { color: var(--muted); }
 .rodape-formulario { display: flex; justify-content: flex-end; gap: 7px; border-top: 1px solid var(--linha); padding-top: 12px; }
+.campos-nota { min-width: 0; display: grid; gap: 12px; padding: 0; margin: 0; border: 0; }
+.item-nota { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--borda); border-radius: 8px; }
+.item-nota legend { padding: 0 5px; color: var(--muted); font-size: .85rem; }
+.item-nota-cabecalho { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.nota-progresso { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nota-texto { overflow-wrap: anywhere; font-size: .88rem; }
+.texto-nota summary { cursor: pointer; font-size: .88rem; color: var(--muted); }
+.texto-nota pre { max-height: 230px; overflow: auto; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.nota-rodape { position: sticky; bottom: 0; background: var(--superficie); padding-bottom: 7px; }
 .detalhes-registro { display: grid; gap: 7px 13px; margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .detalhes-registro > div { padding: 8px 0; min-width: 0; border-bottom: 1px solid var(--linha); }
 .detalhes-registro dt { color: var(--muted); font-size: .78rem; margin-bottom: 4px; }

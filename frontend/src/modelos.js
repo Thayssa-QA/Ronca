@@ -60,6 +60,8 @@ export const modelos = {
     colunas: ['marca', 'modelo', 'ano', 'placa', 'quilometragem', 'valorAquisicao'] },
   pecas: { titulo: 'Peças', singular: 'peça', acao: 'Nova peça', descricao: 'Catálogo de peças por veículo, condição e estágio de restauração.',
     campos: [n(), txt('codigo', 'Código', true), projeto(), ref('categoriaId', 'Categoria', 'categorias-pecas', true), status(pecas), prio(),
+      txt('marca', 'Marca'), dia('dataCompra', 'Data da compra'),
+      campo('quantidadeCompra', 'Quantidade comprada', 'quantidade', { min: 0.0001 }), campo('valorCompra', 'Valor unitário da compra', 'moeda'),
       txt('localizacao', 'Localização no veículo'), txt('conservacao', 'Estado de conservação'), brl('custoEstimado', 'Custo estimado'),
       brl('custoRealizado', 'Custo realizado informado'), prev(), dia('conclusao', 'Data de conclusão'),
       area('problemas', 'Problemas encontrados'), area('servicos', 'Serviços necessários')],

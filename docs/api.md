@@ -33,7 +33,7 @@ O campo `versao` retornado no JSON pode acompanhar uma alteração para detectar
 |---|---|
 | `veiculos` | `marca`, `modelo`, `ano`, `placa`, `quilometragem`, `corOriginal`, `corPretendida`, `dataAquisicao`, `valorAquisicao` |
 | `projetos` | `nome`, `veiculoId`, `inicio`, `previsao`, `orcamento`, `valorHora`, `descricao`, `status` |
-| `pecas` | `nome`, `codigo`, `projetoId`, `categoriaId`, `localizacao`, `conservacao`, `problemas`, `servicos`, `prioridade`, `custoEstimado`, `custoRealizado`, `previsao`, `conclusao`, `status` |
+| `pecas` | `nome`, `codigo`, `projetoId`, `categoriaId`, `marca`, `dataCompra`, `quantidadeCompra`, `valorCompra`, `localizacao`, `conservacao`, `problemas`, `servicos`, `prioridade`, `custoEstimado`, `custoRealizado`, `previsao`, `conclusao`, `status` |
 | `atividades` | `projetoId`, `tipoServicoId`, `data`, `inicio`, `termino`, `intervaloMinutos`, `descricao`, `pecaIds`, `ferramentaIds`, `responsavel`, `maoObraPropria`, `problemas`, `ajustes`, `observacoes` |
 | `etapas` | `nome`, `projetoId`, `pecaId`, `tipoServicoId`, `inicio`, `prazo`, `prioridade`, `status`, `peso`, `complexidade`, `minutosEstimados`, `minutosRealizados`, `dependenciaIds`, `descricao` |
 | `pendencias` | `nome`, `projetoId`, `etapaId`, `inicio`, `prazo`, `descricao`, `status`, `prioridade` |
@@ -71,6 +71,14 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 ```
 
 `POST /api/movimentacoes/{id}/estorno` reverte um consumo. A repetição retorna o estorno existente. O valor unitário médio ponderado do estoque é recalculado nas entradas, com arredondamento monetário de dois decimais.
+
+## Importação de notas fiscais
+
+`POST /api/importacoes/notas` recebe um objeto `{ "itens": [...] }` com até 50 itens revisados. Envie um UUID no cabeçalho `Idempotency-Key`. A repetição com a mesma chave e os mesmos dados devolve os registros criados na primeira solicitação.
+
+Cada item exige `tipo` (`ferramentas`, `pecas` ou `produtos`), `nome`, `categoriaId`, `dataCompra`, `quantidade` e `valorUnitario`. Informe também `projetoId` e `codigo` para peças e `unidade` para produtos. `marca` é opcional. As ferramentas aceitam quantidades inteiras. Os valores unitários têm duas casas decimais.
+
+A operação cria todos os cadastros em uma transação e registra uma entrada de estoque para cada produto. Em caso de sucesso, retorna `201` com `{ "registros": [{ "tipo": "produtos", "id": 1 }] }`.
 
 ## Arquivos
 
