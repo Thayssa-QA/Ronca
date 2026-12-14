@@ -188,9 +188,6 @@ public class Registros {
 
     private void aplicarRegras(Registro registro, ObjectNode antes, List<Long> pecas, List<Long> ferramentas, List<Long> deps) {
         switch (registro) {
-            case Veiculo v -> {
-                if (v.ano < 1886 || v.ano > 2200) throw new RegraException("Ano de fabricação inválido.");
-            }
             case Projeto p -> Regras.periodo(p.inicio, p.previsao);
             case Peca p -> {
                 if (Regras.PECAS_CONCLUIDAS.contains(p.status) && p.conclusao == null) p.conclusao = LocalDate.now(RoncaApplication.ZONE);
