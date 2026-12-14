@@ -95,6 +95,7 @@ export const recursos = {
     },
   },
   'fornecedores': { tabela: 'fornecedores', busca: 'nome contato documento',
+    exclusaoDefinitiva: 'Este fornecedor está vinculado a produtos ou despesas. Confira os vínculos antes de excluir.',
     campos: {
       nome: { tipo: 'texto', obrigatorio: true },
       contato: 'texto',
@@ -112,6 +113,7 @@ export const recursos = {
     },
   },
   'produtos': { tabela: 'produtos', busca: 'nome marca unidade', data: 'dataCompra', refs: { categoriaId: 'categorias-produtos', fornecedorId: 'fornecedores' },
+    exclusaoDefinitiva: 'Este produto tem movimentações vinculadas. A exclusão só permite uma entrada inicial sem vínculo.',
     campos: {
       nome: { tipo: 'texto', obrigatorio: true },
       marca: 'texto',
@@ -134,6 +136,7 @@ export const recursos = {
     },
   },
   'ferramentas': { tabela: 'ferramentas', busca: 'nome marca modelo', data: 'dataAquisicao', refs: { categoriaId: 'categorias-ferramentas' },
+    exclusaoDefinitiva: 'Esta ferramenta está vinculada a atividades ou manutenções. Confira os vínculos antes de excluir.',
     campos: {
       nome: { tipo: 'texto', obrigatorio: true },
       marca: 'texto',

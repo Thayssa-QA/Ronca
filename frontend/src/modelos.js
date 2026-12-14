@@ -12,7 +12,7 @@ export const rotulos = {
   GERAL: 'Geral', ANTES: 'Antes', DURANTE: 'Durante', DEPOIS: 'Depois', DANO: 'Dano', DOCUMENTO: 'Documento', NOTA_FISCAL: 'Nota fiscal',
   MANUAL: 'Manual técnico', DIRETA: 'Aplicação direta no projeto', ESTOQUE: 'Compra para estoque', PECAS: 'Peças', MATERIAIS: 'Materiais', FERRAMENTAS: 'Ferramentas e equipamentos', MAO_DE_OBRA: 'Mão de obra',
   OUTRAS: 'Outras despesas', GESTOR: 'Gestor', DEMONSTRACAO: 'Demonstração', ATUALIZAR: 'Atualização', CRIAR: 'Cadastro',
-  ARQUIVAR: 'Arquivamento', ENVIAR: 'Envio',
+  ARQUIVAR: 'Arquivamento', EXCLUIR: 'Exclusão', ENVIAR: 'Envio',
 };
 
 export const rotulo = (valor) => rotulos[valor] || valor || '—';
@@ -88,6 +88,7 @@ export const modelos = {
       campo('concluido', 'Item concluído', 'booleano', { inicial: false })],
     colunas: ['descricao', 'etapaId', 'pendenciaId', 'concluido'], filtros: ['etapaId', 'pendenciaId'] },
   produtos: { titulo: 'Produtos e estoque', singular: 'produto', acao: 'Novo produto', descricao: 'Controle materiais, saldos e limites de reposição.',
+    exclusaoDefinitiva: true,
     campos: [n(), txt('marca', 'Marca'), ref('categoriaId', 'Categoria', 'categorias-produtos', true), txt('unidade', 'Unidade de medida', true),
       fornecedor(), dia('dataCompra', 'Última compra'), dia('validade', 'Validade'), qtd('estoqueMinimo', 'Estoque mínimo'), obs()],
     extras: [campo('quantidadeAdquirida', 'Quantidade adquirida', 'quantidade'), campo('quantidadeDisponivel', 'Saldo disponível', 'quantidade'),
@@ -103,6 +104,7 @@ export const modelos = {
     colunas: ['data', 'produtoId', 'tipo', 'quantidade', 'valorUnitario', 'atividadeId'], filtros: ['produtoId', 'tipo', 'atividadeId', 'despesaId'],
     imutavel: true, especial: true },
   ferramentas: { titulo: 'Ferramentas', singular: 'ferramenta', acao: 'Nova ferramenta', descricao: 'Gerencie equipamentos próprios, alugados e emprestados.',
+    exclusaoDefinitiva: true,
     campos: [n(), txt('marca', 'Marca'), txt('modelo', 'Modelo'), ref('categoriaId', 'Categoria', 'categorias-ferramentas', true),
       opcao('propriedade', 'Propriedade', ['PROPRIA', 'ALUGADA', 'EMPRESTADA']), brl('valorAquisicao', 'Valor de aquisição'), dia('dataAquisicao', 'Data de aquisição'),
       txt('conservacao', 'Estado de conservação'), inteiro('quantidade', 'Quantidade', 1), txt('localizacao', 'Local de armazenamento'),
@@ -122,6 +124,7 @@ export const modelos = {
     campos: [ref('despesaId', 'Despesa', 'despesas'), dia('data', 'Data'), brl('valor', 'Valor pago'), txt('forma', 'Forma de pagamento')],
     colunas: ['data', 'despesaId', 'valor', 'forma'], filtros: ['despesaId'], imutavel: true },
   fornecedores: { titulo: 'Fornecedores', singular: 'fornecedor', acao: 'Novo fornecedor', descricao: 'Contatos de compras e serviços terceirizados.',
+    exclusaoDefinitiva: true,
     campos: [n(), txt('contato', 'Contato'), campo('email', 'E-mail', 'email'), txt('telefone', 'Telefone'), txt('documento', 'CPF ou CNPJ'),
       area('endereco', 'Endereço'), obs()],
     colunas: ['nome', 'contato', 'telefone', 'email', 'documento'] },

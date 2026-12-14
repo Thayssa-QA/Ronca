@@ -77,6 +77,12 @@ export function openapi() {
     if (!r.somenteLeitura || nome === 'anexos') {
       detalhes.delete = { summary: 'Arquivar registro', security: seg, responses: { 204: resposta('Arquivado') } };
     }
+    if (r.exclusaoDefinitiva) {
+      partes['/api/' + nome + '/{id}/definitivo'] = { parameters: detalhes.parameters,
+        delete: { summary: 'Excluir cadastro definitivamente', security: seg, responses: {
+          204: resposta('Excluído'), 404: resposta('Registro não encontrado'), 409: resposta('Registro vinculado'),
+        } } };
+    }
     partes['/api/' + nome + '/{id}'] = detalhes;
   }
   partes['/api/anexos'].post = rotaEscrita('Confirmar o envio de um anexo', objeto({ ticket: { type: 'string' } }));

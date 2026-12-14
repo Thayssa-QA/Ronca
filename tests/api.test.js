@@ -63,7 +63,7 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
   execFileSync(process.execPath, ['scripts/migrate.mjs'], { env });
 
   const { default: handler } = await import('../api/index.js');
-  const { banco } = await import('../server/banco.js');
+  const { banco, tabela } = await import('../server/banco.js');
   const app = await iniciar(handler);
   t.after(async () => { await banco().end(); app.server.close(); });
   const requisicao = (path, { method = 'GET', body, token, chave, redirect, rewrite = false } = {}) => {
@@ -86,6 +86,8 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
   const { token } = await json('auth/cadastro', { method: 'POST', body: { nome: 'Oficina', email, senha }, rewrite: true }, 201);
   const cadastro = (rota, body) => json(rota, { method: 'POST', body, token }, 201);
   const editar = (rota, item, body, esperado = 200) => json(`${rota}/${item}`, { method: 'PATCH', body, token }, esperado);
+  const excluir = (rota, item, credencial = token) => requisicao(`${rota}/${item}/definitivo`,
+    { method: 'DELETE', token: credencial, rewrite: true });
   const tipoServicoId = (await json('tipos-servicos', { token, rewrite: true })).itens[0].id;
   const categoriaPeca = (await json('categorias-pecas', { token })).itens[0].id;
   const categoriaProduto = (await json('categorias-produtos', { token })).itens[0].id;
@@ -178,5 +180,38 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     assert.equal(pecaNova.valorCompra, 240);
     assert.equal(pecaNova.quantidadeCompra, 1);
     assert.equal(pecaNova.custoRealizado, 0);
+
+    assert.equal((await excluir('produtos', produtoNovo.id, outro.token)).status, 404);
+    assert.equal((await excluir('produtos', produtoNovo.id)).status, 204);
+    await json(`produtos/${produtoNovo.id}`, { token }, 404);
+    assert.equal((await json(`movimentacoes?produtoId=${produtoNovo.id}`, { token })).total, 0);
+    const [removido] = await admin`SELECT id FROM ${tabela(admin, 'produtos')} WHERE id = ${produtoNovo.id}`;
+    assert.equal(removido, undefined);
+    const auditoria = (await json('auditoria?q=EXCLUIR', { token })).itens;
+    assert.ok(auditoria.some(({ acao, recurso, registroId }) => acao === 'EXCLUIR' && recurso === 'produtos' && registroId === produtoNovo.id));
+    assert.ok(auditoria.some(({ acao, recurso, registroId }) => acao === 'EXCLUIR' && recurso === 'movimentacoes' && registroId === movimentos.itens[0].id));
+  });
+
+  await t.test('exclui cadastros sem uso e preserva os que participam do histórico', async () => {
+    const categoriaId = (await json('categorias-ferramentas', { token })).itens[0].id;
+    const ferramenta = await cadastro('ferramentas', { nome: 'Ferramenta duplicada', categoriaId });
+    const fornecedor = await cadastro('fornecedores', { nome: 'Fornecedor duplicado' });
+    const produtoVazio = await cadastro('produtos', { nome: 'Produto duplicado', categoriaId: categoriaProduto, unidade: 'UN' });
+    const produtoVinculado = await cadastro('produtos', { nome: 'Produto correto', categoriaId: categoriaProduto, unidade: 'UN', fornecedorId: fornecedor.id });
+    const ferramentaEmUso = await cadastro('ferramentas', { nome: 'Ferramenta em uso', categoriaId });
+    await editar('atividades', atividade.id, { ferramentaIds: [ferramentaEmUso.id] });
+
+    assert.equal((await excluir('fornecedores', fornecedor.id)).status, 409);
+    assert.equal((await excluir('ferramentas', ferramentaEmUso.id)).status, 409);
+    assert.equal((await excluir('produtos', produto.id)).status, 409);
+    assert.equal((await excluir('pecas', peca.id)).status, 404);
+    assert.equal((await json(`produtos/${produto.id}`, { token })).quantidadeDisponivel, 10);
+
+    await editar('produtos', produtoVinculado.id, { fornecedorId: null });
+    for (const [rota, registro] of [['produtos', produtoVazio], ['ferramentas', ferramenta], ['fornecedores', fornecedor]]) {
+      assert.equal((await excluir(rota, registro.id)).status, 204);
+      await json(`${rota}/${registro.id}`, { token }, 404);
+      assert.equal((await excluir(rota, registro.id)).status, 404);
+    }
   });
 });

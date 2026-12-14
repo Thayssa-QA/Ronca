@@ -12,6 +12,8 @@ const filtrosExtras = {
   pecaId: ref('pecaId', 'Peça', 'pecas'),
 };
 
+const acoesConfirmacao = { arquivar: 'Arquivar', excluir: 'Excluir definitivamente', estorno: 'Estornar' };
+
 function campoDo(modelo, chave) {
   return [...modelo.campos, ...(modelo.extras || [])].find((c) => c.chave === chave) || filtrosExtras[chave];
 }
@@ -215,14 +217,24 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
     }
   }
 
+  function confirmar(tipo, registro) {
+    setErro('');
+    setModal({ tipo, registro });
+  }
+
   async function operacao(tipo, registro) {
+    if (agindo) return;
     setAgindo(true);
     setErro('');
     try {
-      if (tipo === 'excluir') await api(`/${rota}/${registro.id}`, { method: 'DELETE' });
-      else await api(`/movimentacoes/${registro.id}/estorno`, { method: 'POST' });
-      notificar(tipo === 'excluir' ? 'Registro arquivado.' : 'Consumo estornado.');
-      if (tipo === 'excluir' && dados.dados?.itens.length === 1 && pagina > 0) setPagina(pagina - 1);
+      if (tipo === 'estorno') {
+        await api(`/movimentacoes/${registro.id}/estorno`, { method: 'POST' });
+        notificar('Consumo estornado.');
+      } else {
+        await api(`/${rota}/${registro.id}${tipo === 'excluir' ? '/definitivo' : ''}`, { method: 'DELETE' });
+        notificar(tipo === 'excluir' ? 'Registro excluído.' : 'Registro arquivado.');
+        if (dados.dados?.itens.length === 1 && pagina > 0) setPagina(pagina - 1);
+      }
       fechar();
       atualizar();
     } catch (e) { setErro(e.message); }
@@ -234,6 +246,7 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
     'categorias-despesas', 'tipos-servicos', 'auditoria', 'historico-status'].includes(rota);
   const selecionado = modal?.registro || item.dados;
   const temFiltros = Object.values(filtros).some(Boolean);
+  const acaoConfirmada = acoesConfirmacao[modal?.tipo];
 
   return <>
     <section className="cartao tabela-cartao">
@@ -266,7 +279,9 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
             <tbody>{dados.dados.itens.map((r) => <tr key={r.id}>
               {colunas.map((c, i) => <td key={c.chave} className={i === 0 ? 'celula-principal' : ''}>{valorCelula(c, r, listas)}</td>)}
               <td><button type="button" className="botao icone simples" aria-label={`Abrir ${nomeRegistro(rota, r)}`} onClick={() => setModal({ tipo: 'ver', registro: r })}><Eye size={17} /></button>
-                {!modelo.imutavel && <button type="button" className="botao icone simples" aria-label={`Editar ${nomeRegistro(rota, r)}`} onClick={() => setModal({ tipo: 'editar', registro: r })}><Edit3 size={16} /></button>}</td>
+                {!modelo.imutavel && <button type="button" className="botao icone simples" aria-label={`Editar ${nomeRegistro(rota, r)}`} onClick={() => setModal({ tipo: 'editar', registro: r })}><Edit3 size={16} /></button>}
+                {modelo.exclusaoDefinitiva && <button type="button" className="botao icone perigo" title="Excluir"
+                  aria-label={`Excluir ${nomeRegistro(rota, r)}`} onClick={() => confirmar('excluir', r)}><Trash2 size={16} /></button>}</td>
             </tr>)}</tbody>
           </table></div>}
         <Paginas pagina={pagina} total={total} tamanho={12} aoMudar={setPagina} />
@@ -278,25 +293,31 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
     {((modal?.tipo === 'ver') || (detalheId && !modal && item.dados)) && selecionado &&
       <Detalhes rota={rota} modelo={modelo} registro={selecionado} listas={listas} aoFechar={fechar}
         aoEditar={() => setModal({ tipo: 'editar', registro: selecionado })}
-        aoExcluir={() => { setErro(''); setModal({ tipo: 'excluir', registro: selecionado }); }}
-        aoEstornar={() => { setErro(''); setModal({ tipo: 'estorno', registro: selecionado }); }} />}
+        aoArquivar={() => confirmar('arquivar', selecionado)}
+        aoExcluir={modelo.exclusaoDefinitiva ? () => confirmar('excluir', selecionado) : undefined}
+        aoEstornar={() => confirmar('estorno', selecionado)} />}
     {['novo', 'editar'].includes(modal?.tipo) && <Editor key={`${rota}-${modal.registro?.id || 'novo'}`} rota={rota} registro={modal.registro}
       iniciais={parametros} aoFechar={fechar} aoSalvar={() => { notificar('Registro salvo.'); fechar(); atualizar(); }} />}
     {modal?.tipo === 'importar' && <ImportarNota rota={rota} projetoId={filtros.projetoId} aoFechar={fechar}
       aoSalvar={(total) => { notificar(total === 1 ? '1 item importado.' : `${total} itens importados.`); setPagina(0); fechar(); atualizar(); }} />}
-    {['excluir', 'estorno'].includes(modal?.tipo) && <Dialogo titulo={modal.tipo === 'excluir' ? 'Arquivar registro' : 'Estornar consumo'} aoFechar={fechar}>
-      <div className="formulario"><p>{modal.tipo === 'excluir' ? `Arquivar “${nomeRegistro(rota, modal.registro)}”?` :
-        'A quantidade retornará ao estoque e será retirada do custo da atividade.'}</p>
+    {acaoConfirmada && <Dialogo titulo={`${acaoConfirmada} ${modal.tipo === 'estorno' ? 'consumo' : modelo.singular}`}
+      aoFechar={() => { if (!agindo) fechar(); }}>
+      <div className="formulario"><p>{modal.tipo === 'estorno'
+        ? 'A quantidade retornará ao estoque e será retirada do custo da atividade.'
+        : `${acaoConfirmada} “${nomeRegistro(rota, modal.registro)}”?`}</p>
+        {modal.tipo === 'excluir' && <p>{rota === 'produtos'
+          ? 'A exclusão é permanente e remove também a entrada inicial de estoque, se houver.'
+          : 'A exclusão é permanente.'}</p>}
         <Falha mensagem={erro} /><div className="rodape-formulario">
-          <button className="botao" type="button" onClick={fechar}>Cancelar</button>
-          <button className="botao primario" type="button" disabled={agindo} onClick={() => operacao(modal.tipo, modal.registro)}>
-            {agindo ? 'Processando…' : modal.tipo === 'excluir' ? 'Arquivar' : 'Estornar'}</button>
+          <button className="botao" type="button" disabled={agindo} onClick={fechar}>Cancelar</button>
+          <button className={`botao ${modal.tipo === 'excluir' ? 'perigo' : 'primario'}`} type="button" disabled={agindo}
+            onClick={() => operacao(modal.tipo, modal.registro)}>{agindo ? 'Processando…' : acaoConfirmada}</button>
         </div></div>
     </Dialogo>}
   </>;
 }
 
-function Detalhes({ rota, modelo, registro, listas, aoFechar, aoEditar, aoExcluir, aoEstornar }) {
+function Detalhes({ rota, modelo, registro, listas, aoFechar, aoEditar, aoArquivar, aoExcluir, aoEstornar }) {
   const campos = [...modelo.campos, ...(modelo.extras || [])];
   const vinculos = acoesRegistro(rota, registro);
   return <Dialogo titulo={nomeRegistro(rota, registro)} aoFechar={aoFechar} largo>
@@ -306,7 +327,8 @@ function Detalhes({ rota, modelo, registro, listas, aoFechar, aoEditar, aoExclui
       {vinculos.length > 0 && <div className="atalhos-registro">{vinculos.map(([alvo, filtros, texto, Icone]) =>
         <a key={texto} className="botao" href={`#/${alvo}${query(filtros)}`}><Icone size={16} />{texto}</a>)}</div>}
       <div className="rodape-formulario">
-        {!modelo.imutavel && <button className="botao perigo" type="button" onClick={aoExcluir}><Trash2 size={16} />Arquivar</button>}
+        {!modelo.imutavel && <button className="botao" type="button" onClick={aoArquivar}>Arquivar</button>}
+        {aoExcluir && <button className="botao perigo" type="button" onClick={aoExcluir}><Trash2 size={16} />Excluir</button>}
         {rota === 'movimentacoes' && registro.tipo === 'CONSUMO' && <button className="botao perigo" type="button" onClick={aoEstornar}><RotateCcw size={16} />Estornar</button>}
         {!modelo.imutavel && <button className="botao primario" type="button" onClick={aoEditar}><Edit3 size={16} />Editar</button>}
       </div>

@@ -5,7 +5,7 @@ import { movimentar, estornar } from '../server/estoque.js';
 import { importarNota } from '../server/notas.js';
 import { painel } from '../server/painel.js';
 import { relatorio } from '../server/relatorios.js';
-import { apresentar, arquivar, listar, obter, salvar } from '../server/registros.js';
+import { apresentar, arquivar, excluirDefinitivamente, listar, obter, salvar } from '../server/registros.js';
 import { recursos } from '../server/recursos.js';
 import { ErroApi, ausente, id, invalido } from '../server/regras.js';
 import { openapi } from '../server/openapi.js';
@@ -111,6 +111,11 @@ export default async function handler(req, res) {
     }
     if (rota === 'importacoes' && segundo === 'notas' && !terceiro && metodo === 'POST') {
       return json(res, await importarNota(owner, await lerCorpo(req), req.headers['idempotency-key']), 201);
+    }
+    if (metodo === 'DELETE' && segundo && terceiro === 'definitivo') {
+      await excluirDefinitivamente(rota, owner, id(segundo));
+      res.statusCode = 204;
+      return res.end();
     }
     if (!Object.hasOwn(recursos, rota) || terceiro) ausente();
     if (metodo === 'GET') {
