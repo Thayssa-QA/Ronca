@@ -409,3 +409,31 @@ export async function arquivar(nome, owner, identificador) {
     await auditar(tx, owner, 'ARQUIVAR', nome, identificador);
   });
 }
+
+export async function excluirDefinitivamente(nome, owner, identificador) {
+  const { tabela: nomeTabela, exclusaoDefinitiva } = recurso(nome);
+  if (!exclusaoDefinitiva) ausente();
+  try {
+    await banco().begin(async (tx) => {
+      await bloquear(tx, owner);
+      await obter(tx, nome, owner, identificador);
+      if (nome === 'produtos') {
+        const movimentacoes = tabela(tx, 'movimentacoes_estoque');
+        const [entrada, outra] = await tx`SELECT id, tipo, despesa_id, atividade_id, excluido_em FROM ${movimentacoes}
+          WHERE owner_id = ${owner} AND produto_id = ${identificador} LIMIT 2`;
+        if (outra || (entrada && (entrada.tipo !== 'ENTRADA' || entrada.despesa_id || entrada.atividade_id || entrada.excluido_em))) {
+          conflito(exclusaoDefinitiva);
+        }
+        if (entrada) {
+          await tx`DELETE FROM ${movimentacoes} WHERE owner_id = ${owner} AND id = ${entrada.id}`;
+          await auditar(tx, owner, 'EXCLUIR', 'movimentacoes', entrada.id);
+        }
+      }
+      await tx`DELETE FROM ${tabela(tx, nomeTabela)} WHERE owner_id = ${owner} AND id = ${identificador}`;
+      await auditar(tx, owner, 'EXCLUIR', nome, identificador);
+    });
+  } catch (erro) {
+    if (erro.code === '23503') conflito(exclusaoDefinitiva);
+    throw erro;
+  }
+}

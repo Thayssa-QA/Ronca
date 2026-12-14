@@ -56,6 +56,10 @@ As etapas e pendências usam `A_FAZER`, `EM_ANDAMENTO`, `AGUARDANDO_MATERIAL`, `
 
 Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas usam os status `PREVISTA`, `PENDENTE`, `PAGA`. A destinação é `DIRETA` ou `ESTOQUE`. As naturezas financeiras disponíveis são `PECAS`, `MATERIAIS`, `FERRAMENTAS`, `MAO_DE_OBRA`, `OUTRAS`.
 
+## Exclusão de cadastros
+
+`DELETE /api/{recurso}/{id}/definitivo` exclui uma ferramenta, um fornecedor ou um produto da conta autenticada e registra a operação na auditoria. O produto pode ter uma única entrada inicial de estoque, sem vínculo, removida na mesma transação. Cadastros com registros vinculados ou histórico de movimentações fora desse caso retornam `409`. A rota padrão `DELETE /api/{recurso}/{id}` arquiva o registro.
+
 ## Estoque
 
 `POST /api/movimentacoes` aceita `produtoId`, `tipo`, `quantidade`, `valorUnitario`, `despesaId`, `atividadeId`, `data` e `observacoes`. Para `ENTRADA`, informe o valor unitário e, quando aplicável, a despesa da compra. Para `SAIDA`, informe o produto e a quantidade. Para `CONSUMO`, informe a atividade. A data e o projeto do consumo vêm da atividade. Para repetir uma solicitação sem registrar outra movimentação, envie o mesmo cabeçalho `Idempotency-Key` com os mesmos dados. A chave deve ter de 16 a 64 caracteres alfanuméricos ou hífens.
