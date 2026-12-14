@@ -1,0 +1,97 @@
+# API REST
+
+Envie `Authorization: Bearer <token>` aos endpoints protegidos. As rotas seguem o prefixo `/api`. O Swagger UI fica em `/swagger-ui/index.html`, e o documento gerado em `/v3/api-docs`. Datas usam `AAAA-MM-DD`, horários locais usam `HH:mm`, e instantes de auditoria são ISO 8601. Valores monetários são transmitidos como números JSON em BRL.
+
+## Conta
+
+| Método | Rota | Operação |
+|---|---|---|
+| GET | `/api/auth/configuracao` | Informa se cadastro e demonstração estão habilitados |
+| POST | `/api/auth/cadastro` | Cria conta com `nome`, `email` e `senha` |
+| POST | `/api/auth/login` | Autentica com `email` e `senha` |
+| GET | `/api/auth/me` | Retorna nome, e-mail e perfil da conta |
+| PATCH | `/api/auth/me` | Atualiza `nome` e, opcionalmente, `senhaAtual` e `novaSenha` |
+
+Cadastro e login retornam `token` e `usuario`. As contas têm catálogos iniciais e dados isolados pelo identificador do proprietário.
+
+## Operações sobre registros
+
+| Método | Rota | Operação |
+|---|---|---|
+| GET | `/api/recursos` | Enumera os recursos, filtros de vínculo e campo de período |
+| GET | `/api/{recurso}` | Lista registros visíveis da conta |
+| GET | `/api/{recurso}/{id}` | Consulta detalhes |
+| POST | `/api/{recurso}` | Cria um registro quando o recurso permite edição |
+| PATCH | `/api/{recurso}/{id}` | Aplica alterações parciais em JSON |
+| DELETE | `/api/{recurso}/{id}` | Arquiva o registro quando seus vínculos permitem |
+
+Listagens retornam `itens`, `pagina`, `tamanho` e `total`. Use `pagina` a partir de 0 e `tamanho` até 100. `q` pesquisa campos de texto. Os campos de vínculo permitem filtros exatos, assim como `status`, `prioridade`, `fase`, `tipo`, `propriedade` e `destinacao` nos recursos que os possuem. `de` e `ate` são limites inclusivos. Atividades também aceitam `pecaId` e `ferramentaId`; produtos aceitam `baixo=true`.
+
+O campo `versao` retornado no JSON pode acompanhar uma alteração para detectar gravações concorrentes. O servidor administra timestamps, saldos, custos calculados, tempo efetivo e identificadores. Operações válidas retornam 200, 201 ou 204. Dados inválidos retornam 400, arquivos grandes retornam 413, e formatos de arquivo incompatíveis retornam 415. Conflitos de vínculo, versão ou saldo retornam 409. Acesso exige um JWT válido e registros invisíveis para a conta são tratados como 404.
+
+| Recurso | Campos principais de gravação |
+|---|---|
+| `veiculos` | `marca`, `modelo`, `ano`, `placa`, `quilometragem`, `corOriginal`, `corPretendida`, `dataAquisicao`, `valorAquisicao` |
+| `projetos` | `nome`, `veiculoId`, `inicio`, `previsao`, `orcamento`, `valorHora`, `descricao`, `status` |
+| `pecas` | `nome`, `codigo`, `projetoId`, `categoriaId`, `localizacao`, `conservacao`, `problemas`, `servicos`, `prioridade`, `custoEstimado`, `custoRealizado`, `previsao`, `conclusao`, `status` |
+| `atividades` | `projetoId`, `tipoServicoId`, `data`, `inicio`, `termino`, `intervaloMinutos`, `descricao`, `pecaIds`, `ferramentaIds`, `responsavel`, `maoObraPropria`, `problemas`, `ajustes`, `observacoes` |
+| `etapas` | `nome`, `projetoId`, `pecaId`, `tipoServicoId`, `inicio`, `prazo`, `prioridade`, `status`, `peso`, `complexidade`, `minutosEstimados`, `minutosRealizados`, `dependenciaIds`, `descricao` |
+| `pendencias` | `nome`, `projetoId`, `etapaId`, `inicio`, `prazo`, `descricao`, `status`, `prioridade` |
+| `checklists` | `etapaId` ou `pendenciaId`, `descricao`, `concluido` |
+| `produtos` | `nome`, `marca`, `categoriaId`, `unidade`, `fornecedorId`, `dataCompra`, `validade`, `estoqueMinimo`, `observacoes` |
+| `ferramentas` | `nome`, `marca`, `modelo`, `categoriaId`, `propriedade`, `valorAquisicao`, `dataAquisicao`, `conservacao`, `quantidade`, `localizacao`, `frequencia`, `ultimaManutencao`, `proximaManutencao`, `observacoes` |
+| `manutencoes` | `ferramentaId`, `data`, `proxima`, `descricao`, `custo`, `despesaId` |
+| `fornecedores` | `nome`, `contato`, `telefone`, `email`, `documento`, `endereco`, `observacoes` |
+| `despesas` | `descricao`, `categoriaId`, `projetoId`, `pecaId`, `data`, `quantidade`, `valorUnitario`, `fornecedorId`, `formaPagamento`, `status`, `dataPagamento`, `destinacao` |
+| `categorias-pecas`, `categorias-produtos`, `categorias-ferramentas`, `tipos-servicos` | `nome`, `descricao` |
+| `categorias-despesas` | `nome`, `descricao`, `natureza` |
+| `pagamentos`, `consumos`, `historico-status`, `auditoria` | Consulta dos registros gerados pelo sistema |
+| `movimentacoes`, `anexos` | Consulta e operações específicas descritas abaixo |
+
+Os status de projeto são `NAO_INICIADA`, `EM_ANDAMENTO`, `PAUSADA`, `CONCLUIDA`, `CANCELADA`.
+
+Os status de peça são `AGUARDANDO_AVALIACAO`, `AGUARDANDO_COMPRA`, `PENDENTE_RESTAURACAO`, `EM_RESTAURACAO`, `NECESSITA_AJUSTES`, `AGUARDANDO_INSTALACAO`, `RESTAURADA`, `SUBSTITUIDA`, `FINALIZADA`.
+
+As etapas e pendências usam `A_FAZER`, `EM_ANDAMENTO`, `AGUARDANDO_MATERIAL`, `NECESSITA_AJUSTES`, `EM_REVISAO`, `CONCLUIDO`. As prioridades são `NORMAL`, `BAIXA`, `ALTA`, `URGENTE`. O peso vai de 1 a 100 e a complexidade de 1 a 10.
+
+Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas usam os status `PREVISTA`, `PENDENTE`, `PAGA`. A destinação é `DIRETA` ou `ESTOQUE`. As naturezas financeiras disponíveis são `PECAS`, `MATERIAIS`, `FERRAMENTAS`, `MAO_DE_OBRA`, `OUTRAS`.
+
+## Estoque
+
+`POST /api/movimentacoes` aceita `produtoId`, `tipo`, `quantidade`, `valorUnitario`, `despesaId`, `atividadeId`, `data` e `observacoes`. Para `ENTRADA`, informe o valor unitário e, quando aplicável, a despesa da compra. Para `SAIDA`, informe o produto e a quantidade. Para `CONSUMO`, informe a atividade. A data e o projeto do consumo vêm da atividade. Para repetir uma solicitação sem registrar outra movimentação, envie o mesmo cabeçalho `Idempotency-Key` com os mesmos dados. A chave deve ter de 16 a 64 caracteres alfanuméricos ou hífens.
+
+```json
+{
+  "produtoId": 14,
+  "tipo": "CONSUMO",
+  "quantidade": 0.75,
+  "atividadeId": 10,
+  "observacoes": "Aplicação no paralama"
+}
+```
+
+`POST /api/movimentacoes/{id}/estorno` reverte um consumo. A repetição retorna o estorno existente. O valor unitário médio ponderado do estoque é recalculado nas entradas, com arredondamento monetário de dois decimais.
+
+## Arquivos
+
+`POST /api/anexos` recebe duas partes multipart. Envie `arquivo` como PDF, JPEG, PNG, GIF ou WebP e `dados` com `Content-Type: application/json`. O limite é de 20 MB por arquivo.
+
+```json
+{
+  "projetoId": 2,
+  "pecaId": 3,
+  "data": "2026-12-14",
+  "fase": "ANTES",
+  "nome": "Paralama antes da restauração.webp"
+}
+```
+
+`etapaId`, `atividadeId` e `despesaId` são vínculos opcionais adicionais. As fases disponíveis são `GERAL`, `ANTES`, `DURANTE`, `DEPOIS`, `DANO`, `DOCUMENTO`, `NOTA_FISCAL`, `MANUAL`. Baixe pelo endpoint autenticado `GET /api/anexos/{id}/arquivo`. O arquivamento oculta o metadado e o download, preservando o arquivo para retenção local.
+
+## Indicadores e relatórios
+
+`GET /api/dashboard` retorna totais, séries cronológicas, rankings, distribuição por categoria, calendário, cronograma, progresso por projeto e atividades recentes.
+
+`GET /api/relatorios/{tipo}/exportar?formato=pdf` exporta `financeiro`, `horas`, `materiais`, `ferramentas`, `pendentes`, `restauradas`, `evolucao` ou `historico`. Use `formato=csv` para CSV UTF-8 separado por ponto e vírgula.
+
+Os dois endpoints aceitam os filtros `projetoId`, `veiculoId`, `categoriaId` de peças, `categoriaDespesaId`, `pecaId`, `tipoServicoId`, `de` e `ate`. Cada filtro se aplica aos indicadores e relatórios que usam aquela dimensão. O orçamento contratado permanece integral para os projetos selecionados, ainda que o período do relatório seja parcial.

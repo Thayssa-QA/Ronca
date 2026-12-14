@@ -1,0 +1,30 @@
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: never
+spring:
+  datasource:
+    url: ${RONCA_DB_URL:jdbc:postgresql://localhost:5432/ronca}
+    username: ${RONCA_DB_USER:ronca}
+    password: ${RONCA_DB_PASSWORD:}
+    hikari:
+      connection-init-sql: SET TIME ZONE 'America/Recife'
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  jackson:
+    time-zone: America/Recife
+    deserialization:
+      fail-on-unknown-properties: true
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 21MB
+ronca:
+  jwt-secret: ${RONCA_JWT_SECRET:}
+  storage: ${RONCA_STORAGE:./uploads}
+  origins: ${RONCA_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  registration: ${RONCA_REGISTRATION:true}
+  demo: ${RONCA_DEMO:false}
+  demo-password: ${RONCA_DEMO_PASSWORD:}
