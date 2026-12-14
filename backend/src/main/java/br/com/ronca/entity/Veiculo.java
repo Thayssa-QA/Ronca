@@ -17,8 +17,8 @@ public class Veiculo extends Registro {
     public String modelo;
 
     @NotNull
-    @PositiveOrZero
-    public Integer ano;
+    @Size(max = 5)
+    public String ano;
 
     @Size(max = 255)
     public String placa;
