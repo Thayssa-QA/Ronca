@@ -32,7 +32,8 @@ function textoPdf(itens) {
     let texto = '';
     for (const item of itens.sort((a, b) => a.transform[4] - b.transform[4])) {
       const x = item.transform[4];
-      if (x - fim > 0.8 && texto) texto += ' ';
+      const espaco = x - fim;
+      if (espaco > 0.8 && texto) texto += espaco > Math.max(8, item.height * 2) ? '  ' : ' ';
       texto += item.str;
       fim = x + item.width;
     }
@@ -75,7 +76,14 @@ async function abrirOcr(progresso, signal) {
     signal.throwIfAborted();
     await interrompivel(ocr.setParameters({ tessedit_pageseg_mode: PSM.SINGLE_BLOCK, preserve_interword_spaces: '1' }), signal);
     return {
-      async ler(canvas) { return (await interrompivel(ocr.recognize(canvas), signal)).data.text; },
+      async ler(canvas) {
+        const { data } = await interrompivel(ocr.recognize(canvas, {}, { text: true, blocks: true }), signal);
+        const linhas = (data.blocks || []).flatMap(({ paragraphs }) => paragraphs.flatMap(({ lines }) =>
+          lines.filter(({ text }) => text.trim()).map(({ text, words }) => ({
+            texto: text.trim(), palavras: words.map(({ text, bbox }) => ({ texto: text, bbox })),
+          }))));
+        return { texto: data.text, linhas };
+      },
       async fechar() {
         signal.removeEventListener('abort', parar);
         await ocr.terminate();
@@ -101,7 +109,24 @@ async function abrirPdf(arquivo) {
     wasmUrl: pasta(decodificadores[0].default), canvasMaxAreaInBytes: 48 * 1024 * 1024, maxImageSize: 24_000_000 });
 }
 
-async function lerPdf(arquivo, reconhecer, progresso, signal, forcarOcr) {
+async function reconhecerPagina(pagina, reconhecer, descricao) {
+  const original = pagina.getViewport({ scale: 1 });
+  const viewport = pagina.getViewport({ scale: Math.min(3, ladoMaximo / Math.max(original.width, original.height)) });
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+  try {
+    await pagina.render({ canvas, viewport }).promise;
+    return await reconhecer(canvas, descricao);
+  } finally { canvas.width = canvas.height = 0; }
+}
+
+function lerPaginas(paginas) {
+  const texto = paginas.map((pagina) => pagina.texto).join('\n\n');
+  return { ...lerTextoNota(texto, paginas.flatMap(({ linhas }) => linhas ? [linhas] : [])), texto };
+}
+
+async function lerPdf(arquivo, reconhecer, progresso, signal) {
   const tarefa = await abrirPdf(arquivo);
   let fechando;
   const fechar = () => { fechando ||= tarefa.destroy(); return fechando; };
@@ -111,27 +136,32 @@ async function lerPdf(arquivo, reconhecer, progresso, signal, forcarOcr) {
     signal.throwIfAborted();
     const pdf = await tarefa.promise;
     if (pdf.numPages > maxPaginas) throw new Error(`Selecione um PDF de até ${maxPaginas} páginas.`);
-    const textos = [];
+    const paginas = [];
     for (let n = 1; n <= pdf.numPages; n++) {
       signal.throwIfAborted();
       progresso(`Lendo página ${n} de ${pdf.numPages}…`);
       const pagina = await pdf.getPage(n);
-      const texto = forcarOcr ? '' : textoPdf((await pagina.getTextContent()).items);
-      if (texto.replace(/\s/g, '').length >= 35) textos.push(texto);
-      else {
-        const original = pagina.getViewport({ scale: 1 });
-        const viewport = pagina.getViewport({ scale: Math.min(3, ladoMaximo / Math.max(original.width, original.height)) });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.ceil(viewport.width);
-        canvas.height = Math.ceil(viewport.height);
-        try {
-          await pagina.render({ canvas, viewport }).promise;
-          textos.push(await reconhecer(canvas, `Página ${n} de ${pdf.numPages}`));
-        } finally { canvas.width = canvas.height = 0; }
-      }
+      const texto = textoPdf((await pagina.getTextContent()).items);
+      paginas.push(texto.replace(/\s/g, '').length >= 35
+        ? { texto }
+        : await reconhecerPagina(pagina, reconhecer, `Página ${n} de ${pdf.numPages}`));
       pagina.cleanup();
     }
-    return textos.join('\n\n');
+    const original = lerPaginas(paginas);
+    if (original.itens.length || paginas.every(({ linhas }) => linhas)) return original;
+
+    for (const [i, lida] of paginas.entries()) {
+      signal.throwIfAborted();
+      if (lida.linhas) continue;
+      const pagina = await pdf.getPage(i + 1);
+      progresso(`Preparando OCR da página ${i + 1} de ${pdf.numPages}…`);
+      paginas[i] = await reconhecerPagina(pagina, reconhecer, `Página ${i + 1} de ${pdf.numPages}`);
+      pagina.cleanup();
+    }
+    const revisada = lerPaginas(paginas);
+    if (!original.dataCompra) return revisada;
+    return { ...revisada, dataCompra: original.dataCompra,
+      itens: revisada.itens.map((item) => ({ ...item, dataCompra: original.dataCompra })) };
   } finally {
     signal.removeEventListener('abort', parar);
     await fechar();
@@ -156,11 +186,11 @@ async function lerImagem(arquivo, reconhecer) {
   }
 }
 
-export async function lerNota(arquivo, { progresso, signal, forcarOcr = false }) {
+export async function lerNota(arquivo, { progresso, signal }) {
   signal.throwIfAborted();
   if (arquivo.size === 0 || arquivo.size > tamanhoMaximo) throw new Error('Selecione um arquivo de até 15 MB com conteúdo.');
   const extensao = arquivo.name.split('.').at(-1).toLowerCase();
-  if (extensao === 'xml') return { ...lerXmlNota(await arquivo.text()), texto: '', pdf: false };
+  if (extensao === 'xml') return { ...lerXmlNota(await arquivo.text()), texto: '' };
   const pdf = extensao === 'pdf';
   if (!pdf && !['png', 'jpg', 'jpeg', 'webp'].includes(extensao)) throw new Error('Selecione um XML, PDF, JPG, PNG ou WebP.');
 
@@ -177,10 +207,10 @@ export async function lerNota(arquivo, { progresso, signal, forcarOcr = false })
   }
 
   try {
-    const texto = pdf
-      ? await lerPdf(arquivo, reconhecer, progresso, signal, forcarOcr)
-      : await lerImagem(arquivo, reconhecer);
+    const resultado = pdf
+      ? await lerPdf(arquivo, reconhecer, progresso, signal)
+      : lerPaginas([await lerImagem(arquivo, reconhecer)]);
     signal.throwIfAborted();
-    return { ...lerTextoNota(texto), texto, pdf: pdf && !forcarOcr };
+    return resultado;
   } finally { await ocr?.fechar(); }
 }

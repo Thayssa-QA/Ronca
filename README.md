@@ -53,9 +53,9 @@ Para ativar os dados fictícios em um ambiente de demonstração, defina `RONCA_
 
 ## Importar itens de uma nota fiscal
 
-Em **Ferramentas**, **Peças** ou **Produtos e estoque**, selecione **Importar nota fiscal**. Escolha um XML de NF-e/NFC-e, um PDF ou uma imagem JPG, PNG ou WebP. O limite é de 15 MB por arquivo e 10 páginas por PDF.
+Em **Ferramentas**, **Peças** ou **Produtos e estoque**, selecione **Importar nota fiscal**. Escolha um XML de NF-e/NFC-e, um PDF ou uma imagem JPG, PNG ou WebP. O leitor também aceita comprovantes de pedido em PDF ou imagem com o preço dos itens. O limite é de 15 MB por arquivo e 10 páginas por PDF.
 
-Confira o nome, a marca, a data de emissão usada como data da compra, a quantidade e o preço unitário. Informe os dados ausentes, escolha a categoria e defina o projeto e o código para cada peça. Após a confirmação, o Ronca cadastra até 50 itens e registra a entrada no estoque dos produtos. A leitura ocorre no navegador. O servidor recebe os campos confirmados.
+Confira o nome, a marca, a data da compra, a quantidade e o preço unitário. Na nota fiscal, o Ronca usa a data de emissão como data da compra. Informe os dados ausentes, escolha a categoria e defina o projeto e o código para cada peça. Após a confirmação, o Ronca cadastra até 50 itens e registra a entrada no estoque dos produtos. A leitura ocorre no navegador. O servidor recebe os campos confirmados.
 
 Em uma instalação existente, aplique a migration V8 com `npm run db:migrate` antes de publicar a versão que inclui a importação.
 

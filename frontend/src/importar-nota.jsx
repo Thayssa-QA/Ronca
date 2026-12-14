@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { FileScan, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { api } from './api.js';
 import { Carregando, Dialogo, Falha, Selecao, opcoesRegistro, useListas } from './ui.jsx';
 
@@ -69,7 +69,7 @@ export function ImportarNota({ rota, projetoId, aoFechar, aoSalvar }) {
       codigo: '', unidade: '', ...dados, tipo: rota, projetoId: projetoId || '', categoriaId: '', linha: ++sequencia.current };
   }
 
-  async function ler(arquivoNota, forcarOcr = false) {
+  async function ler(arquivoNota) {
     if (!arquivoNota) return;
     setErro('');
     setProgresso('Abrindo a nota fiscal…');
@@ -83,7 +83,7 @@ export function ImportarNota({ rota, projetoId, aoFechar, aoSalvar }) {
     controle.signal.addEventListener('abort', () => clearTimeout(temporizador), { once: true });
     try {
       const { lerNota } = await import('./ler-nota.js');
-      const resultado = await lerNota(arquivoNota, { progresso: setProgresso, signal: controle.signal, forcarOcr });
+      const resultado = await lerNota(arquivoNota, { progresso: setProgresso, signal: controle.signal });
       if (controle.signal.aborted) return;
       if (resultado.itens.length > 200) throw new Error('A nota contém mais de 200 itens. Separe o documento em lotes menores.');
       setLeitura(resultado);
@@ -137,7 +137,7 @@ export function ImportarNota({ rota, projetoId, aoFechar, aoSalvar }) {
   return <Dialogo titulo="Importar nota fiscal" texto="O documento é lido neste navegador. O Ronca grava os itens após a sua confirmação."
     aoFechar={() => { if (!salvando) { cancelarLeitura(); aoFechar(); } }} largo>
     <form className="formulario formulario-nota" onSubmit={salvar}>
-      <label className="campo"><span>Arquivo da nota fiscal</span>
+      <label className="campo"><span>Arquivo da nota ou do comprovante</span>
         <input type="file" accept={aceitar} disabled={Boolean(progresso) || salvando}
           onChange={(e) => { const escolhido = e.target.files[0]; e.target.value = ''; if (escolhido) escolher(escolhido); }} />
       </label>
@@ -149,9 +149,7 @@ export function ImportarNota({ rota, projetoId, aoFechar, aoSalvar }) {
         <p className="nota-texto">{leitura.itens.length
           ? 'Confira os campos, escolha o tipo e a categoria de cada item e remova as linhas que não deseja cadastrar.'
           : 'A leitura terminou sem identificar linhas de produtos. Consulte o texto reconhecido e adicione os itens que deseja cadastrar.'}</p>
-        {leitura.pdf && !leitura.itens.length && <div>
-          <button className="botao" type="button" disabled={salvando || Boolean(itens.length)} onClick={() => void ler(arquivo, true)}>
-            <FileScan size={16} />Ler PDF como imagem</button></div>}
+        {itens.some(({ dataCompra }) => !dataCompra) && <p className="secundario nota-texto">Preencha a data da compra nos itens em que ela ficou em branco.</p>}
         {leitura.texto && <details className="texto-nota"><summary>Texto da nota</summary><pre>{leitura.texto}</pre></details>}
         {carregando && <Carregando texto="Carregando categorias e projetos…" />}
         <fieldset className="campos-nota" disabled={salvando}>
