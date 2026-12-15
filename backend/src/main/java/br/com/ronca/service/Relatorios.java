@@ -67,7 +67,9 @@ public class Relatorios {
             case MATERIAIS -> new Tabela("Data|Projeto|Atividade|Material|Quantidade|Unidade|Valor unitário|Custo")
                 .preencher(d.materiais(), m -> linha(data(m.atividade().data), d.projetosMapa().get(m.atividade().projetoId).nome,
                     m.atividade().descricao, m.produto().nome, decimal(m.movimento().quantidade),
-                    m.produto().unidade, reais(m.movimento().valorUnitario), reais(m.custo())));
+                    m.produto().quantidadePorUnidade == null ? m.produto().unidade
+                        : "Embalagem de " + decimal(m.produto().quantidadePorUnidade) + " " + m.produto().unidade,
+                    reais(m.movimento().valorUnitario), reais(m.custo())));
             case FERRAMENTAS -> ferramentas(owner, f, d);
             case PENDENTES, RESTAURADAS -> new Tabela("Projeto|Código|Peça|Categoria|Status|Prioridade|Prazo|Conclusão|Custo estimado|Custo informado")
                 .preencher(d.pecas().stream().filter(p -> Regras.PECAS_CONCLUIDAS.contains(p.status) == (tipo == Tipo.RESTAURADAS))

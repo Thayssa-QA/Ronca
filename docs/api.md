@@ -38,7 +38,7 @@ O campo `versao` retornado no JSON pode acompanhar uma alteração para detectar
 | `etapas` | `nome`, `projetoId`, `pecaId`, `tipoServicoId`, `inicio`, `prazo`, `prioridade`, `status`, `peso`, `complexidade`, `minutosEstimados`, `minutosRealizados`, `dependenciaIds`, `descricao` |
 | `pendencias` | `nome`, `projetoId`, `etapaId`, `inicio`, `prazo`, `descricao`, `status`, `prioridade` |
 | `checklists` | `etapaId` ou `pendenciaId`, `descricao`, `concluido` |
-| `produtos` | `nome`, `marca`, `categoriaId`, `unidade`, `fornecedorId`, `dataCompra`, `validade`, `estoqueMinimo`, `observacoes` |
+| `produtos` | `nome`, `marca`, `categoriaId`, `unidade`, `quantidadePorUnidade`, `fornecedorId`, `dataCompra`, `validade`, `estoqueMinimo`, `observacoes` |
 | `ferramentas` | `nome`, `marca`, `modelo`, `categoriaId`, `propriedade`, `valorAquisicao`, `dataAquisicao`, `conservacao`, `quantidade`, `localizacao`, `frequencia`, `ultimaManutencao`, `proximaManutencao`, `observacoes` |
 | `manutencoes` | `ferramentaId`, `data`, `proxima`, `descricao`, `custo`, `despesaId` |
 | `fornecedores` | `nome`, `contato`, `telefone`, `email`, `documento`, `endereco`, `observacoes` |
@@ -66,6 +66,8 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 ## Estoque
 
+O produto usa uma unidade de medida dentre `UN`, `M`, `CM`, `MM`, `M2`, `M3`, `KG`, `G`, `L` e `ML`. Use `quantidadePorUnidade` para informar o conteúdo de uma embalagem, com até quatro casas decimais. Por exemplo, para um frasco de 200 ml, salve `unidade: "ML"` e `quantidadePorUnidade: 200`. Uma entrada com `quantidade: 1` acrescenta um frasco ao saldo. O custo médio também é calculado por embalagem nesse caso.
+
 `POST /api/movimentacoes` aceita `produtoId`, `tipo`, `quantidade`, `valorUnitario`, `despesaId`, `atividadeId`, `data` e `observacoes`. Para `ENTRADA`, informe o valor unitário e, quando aplicável, a despesa da compra. Para `SAIDA`, informe o produto e a quantidade. Para `CONSUMO`, informe a atividade. A data e o projeto do consumo vêm da atividade. Para repetir uma solicitação sem registrar outra movimentação, envie o mesmo cabeçalho `Idempotency-Key` com os mesmos dados. A chave deve ter de 16 a 64 caracteres alfanuméricos ou hífens.
 
 ```json
@@ -84,7 +86,7 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 `POST /api/importacoes/notas` recebe um objeto `{ "itens": [...] }` com até 50 itens revisados. Envie um UUID no cabeçalho `Idempotency-Key`. A repetição com a mesma chave e os mesmos dados devolve os registros criados na primeira solicitação.
 
-Cada item exige `tipo` (`ferramentas`, `pecas` ou `produtos`), `nome`, `categoriaId`, `dataCompra`, `quantidade` e `valorUnitario`. Informe também `projetoId` para peças e `unidade` para produtos. `marca` e o `codigo` da peça são opcionais. As ferramentas aceitam quantidades inteiras. O Ronca grava o preço por unidade em `valorAquisicao` no cadastro da ferramenta. Os valores unitários têm duas casas decimais.
+Cada item exige `tipo` (`ferramentas`, `pecas` ou `produtos`), `nome`, `categoriaId`, `dataCompra`, `quantidade` e `valorUnitario`. Informe também `projetoId` para peças e `unidade` para produtos. O conteúdo por embalagem do produto pode ser informado em `quantidadePorUnidade`. `marca` e o `codigo` da peça são opcionais. As ferramentas aceitam quantidades inteiras. O Ronca grava o preço por unidade em `valorAquisicao` no cadastro da ferramenta. Os valores unitários têm duas casas decimais.
 
 A operação cria todos os cadastros em uma transação e registra uma entrada de estoque para cada produto. Em caso de sucesso, retorna `201` com `{ "registros": [{ "tipo": "produtos", "id": 1 }] }`.
 

@@ -5,7 +5,8 @@ import { api, dataBr, horas, moeda, navegar, numero, query } from './api.js';
 import { CampoData } from './campo-data.jsx';
 import { ImportarNota, tiposImportacao } from './importar-nota.jsx';
 import { modelos, nomeRegistro, opcao, ref, rotulo } from './modelos.js';
-import { Carregando, Dialogo, Etiqueta, Falha, Paginas, Selecao, Vazio, opcoes, opcoesRegistro, useDados, useListas } from './ui.jsx';
+import { Carregando, Dialogo, Etiqueta, Falha, Paginas, Selecao, SelecaoUnidade, Vazio, opcoes, opcoesRegistro, useDados, useListas } from './ui.jsx';
+import { preencherVinculosUnicos } from './vinculos.js';
 
 const filtrosExtras = {
   baixo: opcao('baixo', 'Nível de estoque', ['true']),
@@ -28,15 +29,16 @@ function valoresFiltrados(c, listas, valores) {
   });
 }
 
-export function CampoFormulario({ campo: c, valores, aoAlterar, listas, editando }) {
+export function CampoFormulario({ campo: c, valores, aoAlterar, listas, registro }) {
   const valor = valores[c.chave] ?? '';
   const mudar = (v) => aoAlterar(c.chave, v);
-  const bloqueado = editando && c.fixo;
+  const bloqueado = Boolean(registro) && c.fixo;
   if (c.tipo === 'ref') {
     return <Selecao label={c.label} valor={valor} aoMudar={mudar} requerido={c.requerido} desativado={bloqueado}
       opcoes={opcoesRegistro(c.origem, valoresFiltrados(c, listas, valores))} vazio="Selecione" />;
   }
   if (c.tipo === 'opcao') return <Selecao label={c.label} valor={valor} aoMudar={mudar} opcoes={opcoes(c.opcoes)} requerido={c.requerido} />;
+  if (c.tipo === 'unidade') return <SelecaoUnidade valor={valor} aoMudar={mudar} unidadeAnterior={registro?.unidade} />;
   if (c.tipo === 'multi') return <EscolhaMultipla c={c} itens={valoresFiltrados(c, listas, valores)} valor={valor} mudar={mudar} />;
   if (c.tipo === 'booleano') return <label className="campo checkbox"><input type="checkbox" checked={Boolean(valor)}
     onChange={(e) => mudar(e.target.checked)} />{c.label}</label>;
@@ -73,7 +75,7 @@ function EscolhaMultipla({ c, itens, valor, mudar }) {
 
 function iniciar(campos, registro, iniciais) {
   return { id: registro?.id, ...Object.fromEntries(campos.map((c) => [
-    c.chave, registro?.[c.chave] ?? iniciais?.[c.chave] ?? (typeof c.inicial === 'function' ? c.inicial() : c.inicial ?? ''),
+    c.chave, registro?.[c.chave] ?? iniciais?.[c.chave] ?? (typeof c.inicial === 'function' ? c.inicial() : c.inicial ?? (c.tipo === 'ref' ? undefined : '')),
   ])) };
 }
 
@@ -89,14 +91,16 @@ export function corpoFormulario(campos, valores) {
 
 export function Editor({ rota, registro, iniciais, aoFechar, aoSalvar }) {
   const modelo = modelos[rota];
-  const [valores, setValores] = useState(() => iniciar(modelo.campos, registro, iniciais));
+  const [rascunho, setValores] = useState(() => iniciar(modelo.campos, registro, iniciais));
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [chave] = useState(() => rota === 'movimentacoes' ? Array.from(crypto.getRandomValues(new Uint8Array(16)),
     (b) => b.toString(16).padStart(2, '0')).join('') : null);
   const { listas, carregando, erro: erroListas } = useListas(modelo.campos.map((c) => c.origem));
+  const valores = registro ? rascunho : preencherVinculosUnicos(rascunho, listas);
   const campos = modelo.campos.filter((c) => (!c.somente || c.somente === valores.tipo)
     && (!c.exceto || c.exceto !== valores.tipo) && (!c.somenteStatus || c.somenteStatus === valores.status));
+  const produto = rota === 'movimentacoes' ? listas.produtos?.find(({ id }) => String(id) === String(valores.produtoId)) : null;
 
   function alterar(chave, valor) {
     setValores((estado) => {
@@ -134,8 +138,9 @@ export function Editor({ rota, registro, iniciais, aoFechar, aoSalvar }) {
   return <Dialogo titulo={titulo} largo aoFechar={aoFechar}>
     {carregando ? <Carregando /> : <form className="formulario" onSubmit={salvar}>
       <Falha mensagem={erro || erroListas} />
-      <div className="grade-formulario">{campos.map((c) => <CampoFormulario key={c.chave} campo={c} valores={valores}
-        listas={listas} aoAlterar={alterar} editando={Boolean(registro)} />)}</div>
+      <div className="grade-formulario">{campos.map((c) => <CampoFormulario key={c.chave}
+        campo={c.chave === 'quantidade' && produto?.quantidadePorUnidade != null ? { ...c, label: 'Quantidade de embalagens' } : c}
+        valores={valores} listas={listas} aoAlterar={alterar} registro={registro} />)}</div>
       {rota === 'despesas' && <div className="total-formulario"><span>Valor total</span>
         <strong>{moeda(Number(valores.quantidade || 0) * Number(valores.valorUnitario || 0))}</strong></div>}
       {rota === 'atividades' && <div className="total-formulario"><span>Tempo efetivo</span>
@@ -279,7 +284,7 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
       <Falha mensagem={dados.erro || erroLista} />
       {dados.carregando ? <Carregando /> : dados.dados?.itens.length ? <>
         {visao === 'linha' ? <LinhaTempo itens={dados.dados.itens} listas={listas} aoAbrir={(r) => setModal({ tipo: 'ver', registro: r })} />
-          : <div className="rolagem-tabela"><table><thead><tr>{colunas.map((c) => <th key={c.chave}>{c.label}</th>)}<th>Ações</th></tr></thead>
+          : <div className="rolagem-tabela" data-recurso={rota}><table><thead><tr>{colunas.map((c) => <th key={c.chave}>{c.label}</th>)}<th>Ações</th></tr></thead>
             <tbody>{dados.dados.itens.map((r) => <tr key={r.id}>
               {colunas.map((c, i) => <td key={c.chave} className={i === 0 ? 'celula-principal' : ''}>{valorCelula(c, r, listas)}</td>)}
               <td><button type="button" className="botao icone simples" aria-label={`Abrir ${nomeRegistro(rota, r)}`} onClick={() => setModal({ tipo: 'ver', registro: r })}><Eye size={17} /></button>

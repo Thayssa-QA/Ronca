@@ -49,7 +49,9 @@ async function preparar(tx, tipo, owner, f, d) {
     case 'materiais':
       return tabela('Data|Projeto|Atividade|Material|Quantidade|Unidade|Valor unitário|Custo',
         d.materiais.map(({ movimento, atividade, produto, custo }) => [dataBr(atividade.data), nomeProjeto(atividade), atividade.descricao,
-          produto?.nome, quantidade.format(movimento.quantidade), produto?.unidade, reais.format(movimento.valorUnitario), reais.format(custo)]));
+          produto?.nome, quantidade.format(movimento.quantidade),
+          produto?.quantidadePorUnidade == null ? produto?.unidade : `Embalagem de ${quantidade.format(produto.quantidadePorUnidade)} ${produto.unidade}`,
+          reais.format(movimento.valorUnitario), reais.format(custo)]));
     case 'ferramentas': {
       const usos = await associacoes(tx, 'ferramentaIds', owner);
       const ferramentas = new Map((await todos(tx, 'ferramentas', owner)).map((x) => [x.id, x]));

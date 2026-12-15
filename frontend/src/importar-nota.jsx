@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
+import { normalizarUnidade } from '../../shared/unidades.js';
 import { api } from './api.js';
 import { CampoData } from './campo-data.jsx';
-import { Carregando, Dialogo, Falha, Selecao, opcoesRegistro, useListas } from './ui.jsx';
+import { Carregando, Dialogo, Falha, Selecao, SelecaoUnidade, opcoesRegistro, useListas } from './ui.jsx';
+import { preencherVinculosUnicos } from './vinculos.js';
 
 export const tiposImportacao = [
   { id: 'ferramentas', nome: 'Ferramenta' },
@@ -36,12 +38,17 @@ function ItemNota({ item, indice, listas, aoMudar, remover }) {
       <CampoNota {...campo} chave="nome" nome="Nome" largo />
       <CampoNota {...campo} chave="marca" nome="Marca" requerido={false} />
       <CampoData label="Data da compra" valor={item.dataCompra} aoMudar={(v) => aoMudar('dataCompra', v)} requerido />
-      <CampoNota {...campo} chave="quantidade" nome="Quantidade" tipo="number" min={ferramenta ? '1' : '0.0001'}
+      <CampoNota {...campo} chave="quantidade" nome={item.tipo === 'produtos' ? 'Quantidade comprada' : 'Quantidade'}
+        tipo="number" min={ferramenta ? '1' : '0.0001'}
         passo={ferramenta ? '1' : '0.0001'} max={ferramenta ? '2147483647' : '999999999999.9999'} />
       <CampoNota {...campo} chave="valorUnitario" nome="Valor unitário (R$)" tipo="number" min="0" passo="0.01" max="99999999999999.99" />
       <Selecao label="Categoria" valor={item.categoriaId} aoMudar={(v) => aoMudar('categoriaId', v)}
         opcoes={opcoesRegistro(origem, listas[origem])} vazio="Selecione" requerido />
-      {item.tipo === 'produtos' && <CampoNota {...campo} chave="unidade" nome="Unidade de medida" />}
+      {item.tipo === 'produtos' && <>
+        <SelecaoUnidade valor={item.unidade} aoMudar={(v) => aoMudar('unidade', v)} />
+        <CampoNota {...campo} chave="quantidadePorUnidade" nome="Conteúdo por embalagem" tipo="number"
+          requerido={false} min="0.0001" passo="0.0001" max="999999999999.9999" />
+      </>}
       {item.tipo === 'pecas' && <>
         <CampoNota {...campo} chave="codigo" nome="Código da peça" requerido={false} />
         <Selecao label="Projeto" valor={item.projetoId} aoMudar={(v) => aoMudar('projetoId', v)}
@@ -54,7 +61,7 @@ function ItemNota({ item, indice, listas, aoMudar, remover }) {
 export function ImportarNota({ rota, projetoId, aoFechar, aoSalvar }) {
   const [arquivo, setArquivo] = useState(null);
   const [leitura, setLeitura] = useState(null);
-  const [itens, setItens] = useState([]);
+  const [rascunhos, setItens] = useState([]);
   const [progresso, setProgresso] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
@@ -62,12 +69,14 @@ export function ImportarNota({ rota, projetoId, aoFechar, aoSalvar }) {
   const envio = useRef(null);
   const sequencia = useRef(0);
   const { listas, carregando, erro: erroListas } = useListas(origens);
+  const itens = rascunhos.map((item) => item.tipo === 'pecas' ? preencherVinculosUnicos(item, listas) : item);
 
   useEffect(() => () => trabalho.current?.abort(), []);
 
   function novoItem(dados = {}) {
     return { nome: '', marca: '', dataCompra: leitura?.dataCompra || '', quantidade: '', valorUnitario: '',
-      codigo: '', unidade: '', ...dados, tipo: rota, projetoId: projetoId || '', categoriaId: '', linha: ++sequencia.current };
+      codigo: '', quantidadePorUnidade: '', ...dados, unidade: normalizarUnidade(dados.unidade),
+      tipo: rota, projetoId: projetoId || undefined, categoriaId: '', linha: ++sequencia.current };
   }
 
   async function ler(arquivoNota) {
@@ -122,7 +131,8 @@ export function ImportarNota({ rota, projetoId, aoFechar, aoSalvar }) {
   async function salvar(evento) {
     evento.preventDefault();
     if (salvando || !itens.length || itens.length > limiteImportacao) return;
-    const body = { itens: itens.map(({ linha, ...item }) => item) };
+    const body = { itens: itens.map(({ linha, quantidadePorUnidade, ...item }) => item.tipo === 'produtos' && quantidadePorUnidade
+      ? { ...item, quantidadePorUnidade } : item) };
     const conteudo = JSON.stringify(body);
     if (envio.current?.conteudo !== conteudo) envio.current = { conteudo, chave: crypto.randomUUID() };
     setSalvando(true);

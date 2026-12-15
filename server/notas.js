@@ -22,7 +22,9 @@ function prepararItem(item) {
     return { tipo: item.tipo, campos: { ...campos, projetoId: item.projetoId ?? null, codigo: item.codigo ?? null,
       dataCompra: data, quantidadeCompra: quantidade.toString(), valorCompra: valorUnitario } };
   }
-  return { tipo: item.tipo, campos: { ...campos, unidade: item.unidade ?? null, dataCompra: data },
+  const quantidadePorUnidade = item.quantidadePorUnidade;
+  return { tipo: item.tipo, campos: { ...campos, unidade: item.unidade ?? null, dataCompra: data,
+    ...(quantidadePorUnidade == null || quantidadePorUnidade === '' ? {} : { quantidadePorUnidade }) },
     entrada: { tipo: 'ENTRADA', data, quantidade: quantidade.toString(), valorUnitario } };
 }
 

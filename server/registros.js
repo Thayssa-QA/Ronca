@@ -1,3 +1,4 @@
+import { normalizarUnidade } from '../shared/unidades.js';
 import { recursos, campo, relacoes } from './recursos.js';
 import { banco, coluna, paraJson, paraSql, tabela } from './banco.js';
 import { ausente, conflito, invalido, id, dataValida, hoje, periodo, minutos, decimal, dinheiro, concluidas } from './regras.js';
@@ -134,13 +135,19 @@ export async function listar(tx, nome, owner, filtros) {
   return { itens: await apresentar(tx, nome, owner, item.map(paraJson)), pagina, tamanho, total };
 }
 
-function validarValor(chave, valor, definicao) {
-  const { tipo, obrigatorio, opcoes } = campo(definicao);
+function validarValor(chave, valor, definicao, anterior) {
+  const { tipo, obrigatorio, opcoes, positivo } = campo(definicao);
   if (valor == null) {
     if (obrigatorio) invalido(`Informe o campo ${chave}.`);
     return null;
   }
   if (tipo === 'id') return id(valor, chave);
+  if (tipo === 'unidade') {
+    if (typeof valor === 'string' && typeof anterior === 'string' && valor.trim() === anterior.trim()) return anterior;
+    const unidade = normalizarUnidade(valor);
+    if (!unidade) invalido('Selecione uma unidade de medida válida.');
+    return unidade;
+  }
   if (tipo === 'ano') {
     const ano = typeof valor === 'number' ? String(valor) : valor;
     if (typeof ano !== 'string' || !/^[0-9]{4}$/.test(ano) || ano < '1886' || ano > '2200') {
@@ -155,6 +162,7 @@ function validarValor(chave, valor, definicao) {
   if (tipo === 'moeda' || tipo === 'quantidade') {
     const escala = tipo === 'moeda' ? 2 : 4;
     const quantia = validarDecimal(chave, valor, escala);
+    if (positivo && quantia.lte(0)) invalido('O conteúdo por embalagem deve ser maior que zero.');
     return quantia.toFixed(escala);
   }
   if (tipo === 'booleano') {
@@ -189,7 +197,7 @@ export function lerCampos(nome, corpo, anterior = {}) {
       if (!Array.isArray(valor) || valor.length > 100) invalido(`Informe até 100 registros em ${chave}.`);
       links[chave] = [...new Set(valor.map((i) => id(i)))];
     } else if (Object.hasOwn(r.campos, chave) && !campo(r.campos[chave]).calculado && !campo(r.campos[chave]).oculto) {
-      result[chave] = validarValor(chave, valor, r.campos[chave]);
+      result[chave] = validarValor(chave, valor, r.campos[chave], anterior[chave]);
     } else if (chave !== 'versao') invalido(`Campo desconhecido: ${chave}.`);
   }
   for (const [chave, def] of Object.entries(r.campos)) {

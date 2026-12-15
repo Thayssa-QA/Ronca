@@ -426,6 +426,10 @@ tbody tr:hover { background: color-mix(in srgb, var(--superficie-2) 45%, transpa
 }
 @media (max-width: 610px) {
   .conteudo, .topbar { padding-inline: 12px; }
+  .rolagem-tabela[data-recurso="ferramentas"] .celula-principal {
+    max-inline-size: min(40vw, 150px);
+    overflow-wrap: anywhere;
+  }
   .cabecalho-pagina { align-items: flex-start; flex-direction: column; margin-bottom: 15px; }
   .cabecalho-pagina p { font-size: .88rem; }
   .destaque-texto { padding: 14px; }

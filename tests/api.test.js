@@ -166,13 +166,36 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
   assert.equal(csv.status, 200);
   assert.match(await csv.text(), /'=Lixamento/);
 
+  await t.test('mantém o conteúdo da embalagem separado do saldo de estoque', async () => {
+    const dados = { nome: 'Selante', categoriaId: categoriaProduto, unidade: 'ml', quantidadePorUnidade: 200 };
+    const frasco = await cadastro('produtos', dados);
+    assert.equal(frasco.unidade, 'ML');
+    assert.equal(frasco.quantidadePorUnidade, 200);
+    await json('produtos', { method: 'POST', token, body: { ...dados, unidade: 'ZZ' } }, 400);
+    await editar('produtos', frasco.id, { quantidadePorUnidade: 0 }, 400);
+    await cadastro('movimentacoes', { tipo: 'ENTRADA', produtoId: frasco.id, quantidade: 1, valorUnitario: 20, data });
+    const estoque = await json(`produtos/${frasco.id}`, { token });
+    assert.equal(estoque.quantidadeDisponivel, 1);
+    assert.equal(estoque.quantidadePorUnidade, 200);
+    assert.equal(estoque.valorUnitario, 20);
+    await cadastro('movimentacoes', { tipo: 'CONSUMO', produtoId: frasco.id, quantidade: 0.5, atividadeId: atividade.id });
+    const materiais = await requisicao('relatorios/materiais/exportar?formato=csv', { token });
+    assert.equal(materiais.status, 200);
+    assert.match(await materiais.text(), /"Selante";"0,5";"Embalagem de 200 ML"/);
+
+    const produtos = tabela(admin, 'produtos');
+    await admin`UPDATE ${produtos} SET unidade = 'folha' WHERE id = ${frasco.id}`;
+    assert.equal((await editar('produtos', frasco.id, { unidade: 'folha', nome: 'Selante flexível' })).unidade, 'folha');
+    await editar('produtos', frasco.id, { unidade: 'garrafa' }, 400);
+  });
+
   await t.test('importa uma nota mista com estoque, rollback e repetição segura', async () => {
     const categoriaFerramenta = (await json('categorias-ferramentas', { token })).itens[0].id;
     const itens = [
       { tipo: 'ferramentas', nome: 'Chave combinada', marca: 'Marca de teste', dataCompra: data,
         categoriaId: categoriaFerramenta, quantidade: '2', valorUnitario: '20.00' },
       { tipo: 'produtos', nome: 'Líquido de polimento', dataCompra: data, categoriaId: categoriaProduto,
-        quantidade: '2.5', valorUnitario: '10.05', unidade: 'L' },
+        quantidade: '1', valorUnitario: '10.05', unidade: 'ML', quantidadePorUnidade: '200' },
       { tipo: 'pecas', nome: 'Paralama', marca: 'Marca de teste', dataCompra: data, categoriaId: categoriaPeca,
         projetoId: projeto.id, quantidade: '1', valorUnitario: '240' },
     ];
@@ -194,7 +217,9 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     assert.equal(ferramenta.valorAquisicao, 20);
     assert.equal(ferramenta.dataAquisicao, data);
     assert.equal(ferramenta.quantidade, 2);
-    assert.equal(produtoNovo.quantidadeDisponivel, 2.5);
+    assert.equal(produtoNovo.quantidadeDisponivel, 1);
+    assert.equal(produtoNovo.quantidadePorUnidade, 200);
+    assert.equal(produtoNovo.unidade, 'ML');
     assert.equal(produtoNovo.valorUnitario, 10.05);
     const movimentos = await json(`movimentacoes?produtoId=${produtoNovo.id}`, { token });
     assert.equal(movimentos.total, 1);
