@@ -153,7 +153,7 @@ function tempoAtividade(v) {
 }
 
 export function valorCelula(c, item, listas = {}) {
-  const v = item[c.chave];
+  const v = c.calcular ? c.calcular(item) : item[c.chave];
   if (c.tipo === 'alerta') return v ? <span className="etiqueta atencao">Estoque baixo</span> : <span className="etiqueta positivo">Regular</span>;
   if (v === null || v === undefined || v === '') return '—';
   switch (c.tipo) {

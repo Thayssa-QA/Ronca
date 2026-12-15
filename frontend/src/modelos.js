@@ -110,7 +110,10 @@ export const modelos = {
       opcao('propriedade', 'Propriedade', ['PROPRIA', 'ALUGADA', 'EMPRESTADA']), brl('valorAquisicao', 'Valor de aquisição'), dia('dataAquisicao', 'Data de aquisição'),
       txt('conservacao', 'Estado de conservação'), inteiro('quantidade', 'Quantidade', 1), txt('localizacao', 'Local de armazenamento'),
       txt('frequencia', 'Frequência de utilização'), dia('ultimaManutencao', 'Última manutenção'), dia('proximaManutencao', 'Próxima manutenção'), obs()],
-    colunas: ['nome', 'marca', 'propriedade', 'quantidade', 'localizacao', 'proximaManutencao'], filtros: ['categoriaId', 'propriedade'] },
+    extras: [campo('valorUnitario', 'Valor unitário', 'moeda', {
+      calcular: ({ valorAquisicao, quantidade }) => quantidade > 0 && valorAquisicao != null ? valorAquisicao / quantidade : null,
+    })],
+    colunas: ['nome', 'marca', 'propriedade', 'quantidade', 'valorUnitario', 'proximaManutencao'], filtros: ['categoriaId', 'propriedade'] },
   manutencoes: { titulo: 'Manutenções', singular: 'manutenção', acao: 'Nova manutenção', descricao: 'Histórico de revisões, reparos e custos.',
     campos: [ref('ferramentaId', 'Ferramenta', 'ferramentas', true), dia('data', 'Data', true), dia('proxima', 'Próxima manutenção'), titulo(),
       brl('custo', 'Custo'), ref('despesaId', 'Lançamento vinculado', 'despesas')],
