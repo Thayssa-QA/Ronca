@@ -190,6 +190,7 @@ public class Registros {
         switch (registro) {
             case Projeto p -> Regras.periodo(p.inicio, p.previsao);
             case Peca p -> {
+                if (p.codigo != null && p.codigo.isBlank()) p.codigo = null;
                 if (Regras.PECAS_CONCLUIDAS.contains(p.status) && p.conclusao == null) p.conclusao = LocalDate.now(RoncaApplication.ZONE);
             }
             case Atividade a -> {

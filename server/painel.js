@@ -83,7 +83,7 @@ function acumular(map, chave, valor) { map.set(chave, decimal(map.get(chave)).pl
 const valores = (map) => [...map].map(([nome, valor]) => ({ nome, valor: Number(valor) }));
 const ranking = (map) => valores(map).sort((a, b) => b.valor - a.valor || a.nome.localeCompare(b.nome, 'pt-BR'));
 const serie = (map) => valores(map).sort((a, b) => a.nome.localeCompare(b.nome));
-const nomePeca = (p) => `${p.nome} · ${p.codigo}`;
+const nomePeca = (p) => p.codigo?.trim() ? `${p.nome} · ${p.codigo}` : p.nome;
 
 function ratear(d, a, valor, grupo, nome) {
   const ids = d.atividadePecas.get(a.id) || [];

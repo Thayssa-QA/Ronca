@@ -109,7 +109,15 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     await editar('veiculos', veiculo.id, { ano: veiculo.ano });
   });
   const projeto = await cadastro('projetos', { nome: 'Projeto da oficina', veiculoId: veiculo.id, orcamento: 9000, valorHora: 60 });
-  const peca = await cadastro('pecas', { nome: 'Capô', codigo: 'F01', projetoId: projeto.id, categoriaId: categoriaPeca });
+  const peca = await cadastro('pecas', { nome: 'Capô', projetoId: projeto.id, categoriaId: categoriaPeca });
+  assert.equal(peca.codigo, null);
+  await t.test('permite várias peças sem código e preserva a unicidade dos códigos preenchidos', async () => {
+    const outraPeca = await cadastro('pecas', { nome: 'Dobradiça', codigo: '  ', projetoId: projeto.id, categoriaId: categoriaPeca });
+    assert.equal(outraPeca.codigo, null);
+    assert.equal((await editar('pecas', outraPeca.id, { codigo: 'F01' })).codigo, 'F01');
+    await editar('pecas', peca.id, { codigo: 'f01' }, 409);
+    assert.equal((await editar('pecas', outraPeca.id, { codigo: null })).codigo, null);
+  });
   const etapa = await cadastro('etapas', { nome: 'Lixar', projetoId: projeto.id, tipoServicoId, pecaId: peca.id });
   const checklist = await cadastro('checklists', { descricao: 'Conferir acabamento', etapaId: etapa.id });
   await editar('etapas', etapa.id, { status: 'CONCLUIDO' }, 400);
@@ -130,7 +138,8 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
   const chave = randomUUID();
   const movimento = await json('movimentacoes', { method: 'POST', body: pedido, token, chave }, 201);
   assert.equal((await json('movimentacoes', { method: 'POST', body: pedido, token, chave }, 201)).id, movimento.id);
-  const { resumo } = await json(`dashboard?projetoId=${projeto.id}&de=${data}&ate=${data}`, { token, rewrite: true });
+  const { resumo, horasPeca } = await json(`dashboard?projetoId=${projeto.id}&de=${data}&ate=${data}`, { token, rewrite: true });
+  assert.equal(horasPeca[0].nome, 'Capô');
   assert.equal(resumo.desembolso, 120);
   assert.equal(resumo.materiais, 36);
   assert.equal(resumo.custoProjeto, 156);
@@ -165,7 +174,7 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
       { tipo: 'produtos', nome: 'Líquido de polimento', dataCompra: data, categoriaId: categoriaProduto,
         quantidade: '2.5', valorUnitario: '10.05', unidade: 'L' },
       { tipo: 'pecas', nome: 'Paralama', marca: 'Marca de teste', dataCompra: data, categoriaId: categoriaPeca,
-        projetoId: projeto.id, codigo: 'NF-001', quantidade: '1', valorUnitario: '240' },
+        projetoId: projeto.id, quantidade: '1', valorUnitario: '240' },
     ];
     const chave = randomUUID();
     const enviar = (itens, esperado, credencial = token) => json('importacoes/notas',
@@ -190,6 +199,7 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     assert.equal(movimentos.total, 1);
     assert.equal(movimentos.itens[0].tipo, 'ENTRADA');
     assert.equal(pecaNova.marca, 'Marca de teste');
+    assert.equal(pecaNova.codigo, null);
     assert.equal(pecaNova.dataCompra, data);
     assert.equal(pecaNova.valorCompra, 240);
     assert.equal(pecaNova.quantidadeCompra, 1);

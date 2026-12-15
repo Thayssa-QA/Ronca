@@ -42,7 +42,7 @@ export const recursos = {
       nome: { tipo: 'texto', obrigatorio: true },
       projetoId: { tipo: 'id', obrigatorio: true },
       categoriaId: { tipo: 'id', obrigatorio: true },
-      codigo: { tipo: 'texto', obrigatorio: true },
+      codigo: 'texto',
       marca: 'texto',
       dataCompra: 'data',
       quantidadeCompra: 'quantidade',

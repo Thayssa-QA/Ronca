@@ -43,7 +43,7 @@ function ItemNota({ item, indice, listas, aoMudar, remover }) {
         opcoes={opcoesRegistro(origem, listas[origem])} vazio="Selecione" requerido />
       {item.tipo === 'produtos' && <CampoNota {...campo} chave="unidade" nome="Unidade de medida" />}
       {item.tipo === 'pecas' && <>
-        <CampoNota {...campo} chave="codigo" nome="Código da peça" />
+        <CampoNota {...campo} chave="codigo" nome="Código da peça" requerido={false} />
         <Selecao label="Projeto" valor={item.projetoId} aoMudar={(v) => aoMudar('projetoId', v)}
           opcoes={opcoesRegistro('projetos', listas.projetos)} vazio="Selecione" requerido />
       </>}

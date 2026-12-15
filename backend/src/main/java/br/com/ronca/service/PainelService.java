@@ -267,7 +267,7 @@ public class PainelService {
         }
     }
 
-    private static String nomePeca(Peca p) { return p.nome + " · " + p.codigo; }
+    private static String nomePeca(Peca p) { return p.codigo == null || p.codigo.isBlank() ? p.nome : p.nome + " · " + p.codigo; }
 
     private static List<Valor> ranking(Map<String, BigDecimal> mapa) {
         return mapa.entrySet().stream().sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed().thenComparing(Map.Entry::getKey))

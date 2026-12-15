@@ -54,6 +54,8 @@ Os status de projeto são `NAO_INICIADA`, `EM_ANDAMENTO`, `PAUSADA`, `CONCLUIDA`
 
 Os status de peça são `AGUARDANDO_AVALIACAO`, `AGUARDANDO_COMPRA`, `PENDENTE_RESTAURACAO`, `EM_RESTAURACAO`, `NECESSITA_AJUSTES`, `AGUARDANDO_INSTALACAO`, `RESTAURADA`, `SUBSTITUIDA`, `FINALIZADA`.
 
+O campo `codigo` de peças é opcional. Para remover um código existente, envie `"codigo": null` no `PATCH`. Códigos preenchidos continuam únicos entre as peças ativas de um mesmo projeto.
+
 As etapas e pendências usam `A_FAZER`, `EM_ANDAMENTO`, `AGUARDANDO_MATERIAL`, `NECESSITA_AJUSTES`, `EM_REVISAO`, `CONCLUIDO`. As prioridades são `NORMAL`, `BAIXA`, `ALTA`, `URGENTE`. O peso vai de 1 a 100 e a complexidade de 1 a 10.
 
 Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas usam os status `PREVISTA`, `PENDENTE`, `PAGA`. A destinação é `DIRETA` ou `ESTOQUE`. As naturezas financeiras disponíveis são `PECAS`, `MATERIAIS`, `FERRAMENTAS`, `MAO_DE_OBRA`, `OUTRAS`.
@@ -82,7 +84,7 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 `POST /api/importacoes/notas` recebe um objeto `{ "itens": [...] }` com até 50 itens revisados. Envie um UUID no cabeçalho `Idempotency-Key`. A repetição com a mesma chave e os mesmos dados devolve os registros criados na primeira solicitação.
 
-Cada item exige `tipo` (`ferramentas`, `pecas` ou `produtos`), `nome`, `categoriaId`, `dataCompra`, `quantidade` e `valorUnitario`. Informe também `projetoId` e `codigo` para peças e `unidade` para produtos. `marca` é opcional. As ferramentas aceitam quantidades inteiras. Os valores unitários têm duas casas decimais.
+Cada item exige `tipo` (`ferramentas`, `pecas` ou `produtos`), `nome`, `categoriaId`, `dataCompra`, `quantidade` e `valorUnitario`. Informe também `projetoId` para peças e `unidade` para produtos. `marca` e o `codigo` da peça são opcionais. As ferramentas aceitam quantidades inteiras. Os valores unitários têm duas casas decimais.
 
 A operação cria todos os cadastros em uma transação e registra uma entrada de estoque para cada produto. Em caso de sucesso, retorna `201` com `{ "registros": [{ "tipo": "produtos", "id": 1 }] }`.
 

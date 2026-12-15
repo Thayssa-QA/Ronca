@@ -18,7 +18,6 @@ public class Peca extends Registro {
     @NotNull
     public Long categoriaId;
 
-    @NotBlank
     @Size(max = 255)
     public String codigo;
 
