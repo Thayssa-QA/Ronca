@@ -75,6 +75,7 @@ O Vite serve a interface em [127.0.0.1:5173](http://127.0.0.1:5173/) e encaminha
 - Registre as horas do diário com intervalo, peças e ferramentas. Use **Consumo da atividade** para baixar materiais. O histórico preserva o preço aplicado e o estorno repõe o saldo.
 - Classifique como **Compra para estoque** as despesas destinadas ao estoque e vincule o lançamento à entrada. A despesa e a entrada precisam ter o mesmo valor total.
 - O caixa usa a data do pagamento. O custo do projeto soma despesas diretas, materiais efetivamente consumidos e mão de obra própria estimada.
+- O cartão **Gastos totais** também soma as aquisições de ferramentas próprias e as entradas de produtos sem despesa vinculada. Entradas vinculadas entram no total pelo pagamento da despesa. As compras sem vínculo com um projeto ficam na visão geral da oficina e respeitam o período selecionado.
 - Na galeria, a API autoriza o envio e o navegador transfere o arquivo direto ao bucket privado. Após verificar o arquivo, a API registra os metadados. O download exige autenticação no Ronca e usa uma URL assinada de curta duração.
 - Exporte os relatórios em PDF ou CSV na área de relatórios.
 

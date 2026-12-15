@@ -109,7 +109,7 @@ export function Dashboard({ parametros, revisao }) {
     {r && <>
       <ProjetoDestaque projeto={destaque} ativos={dados.ativos} />
       <div className="grade-metricas">
-        <Metrica icone={CircleDollarSign} label="Desembolso total" valor={moeda(r.desembolso)} detalhe={`Orçamento de ${moeda(r.orcamento)}`} />
+        <Metrica icone={CircleDollarSign} label="Gastos totais" valor={moeda(r.gastosTotais)} detalhe={`${moeda(r.desembolso)} em despesas pagas no Financeiro`} />
         <Metrica icone={Clock3} label="Tempo de oficina" valor={horas(r.minutos)} detalhe={`${numero(r.diasTrabalhados)} dias trabalhados`} cor="azul" />
         <Metrica icone={PackageCheck} label="Peças finalizadas" valor={numero(r.finalizadas)} detalhe={`${numero(r.pendentes)} peças pendentes`} cor="verde" />
         <Metrica icone={Gauge} label="Progresso geral" valor={porcento(r.progresso)} cor="roxo">
@@ -154,6 +154,7 @@ export function Dashboard({ parametros, revisao }) {
           { nome: 'Custo do projeto', valor: r.custoProjeto }, { nome: 'Projeção de custo final', valor: r.projecao }]} formato={moeda} />
           <Indicadores itens={[
             ['Saldo do orçamento', moeda(r.saldo)], ['Despesas previstas', moeda(r.previsto)], ['A pagar', moeda(r.pendente)],
+            ['Compras de produtos para o estoque', moeda(r.comprasProdutos)], ['Compras de ferramentas próprias', moeda(r.comprasFerramentas)],
             ['Compras de materiais pagas', moeda(r.gastosMateriais)], ['Materiais consumidos', moeda(r.materiais)], ['Ferramentas e equipamentos pagos', moeda(r.ferramentas)],
             ['Mão de obra total', moeda(r.maoObra)], ['Mão de obra própria estimada', moeda(r.maoObraEstimada)], ['Custo médio por hora', moeda(r.custoHora)],
           ]} />

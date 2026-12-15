@@ -1,6 +1,6 @@
 import { banco } from './banco.js';
 import { associacoes, todos } from './registros.js';
-import { concluidas, custoHora, dataValida, decimal, hoje, id, periodo } from './regras.js';
+import { concluidas, custoHora, dataValida, decimal, dinheiro, hoje, id, periodo } from './regras.js';
 
 export function filtrosPainel(params) {
   const f = {};
@@ -68,7 +68,7 @@ export async function dadosPainel(tx, owner, f) {
   const dependencias = await associacoes(tx, 'dependenciaIds', owner);
   const historico = await todos(tx, 'historico-status', owner);
   return { projetos, projetosMapa, veiculos, pecas, pecasMapa, categoriasPeca, categoriasDespesa, tipos, etapas, etapasBase,
-    dependencias, pendencias, atividades, despesas, atividadePecas, materiais, produtos, capas, anexos, historico };
+    dependencias, pendencias, atividades, despesas, atividadePecas, materiais, produtos, movimentos, capas, anexos, historico };
 }
 
 function somar(itens, valor) { return itens.reduce((total, item) => total.plus(valor(item) ?? 0), decimal(0)); }
@@ -244,5 +244,25 @@ function tarefa(x, tipo, projetos, dependencias) {
 
 export async function painel(owner, params) {
   const f = filtrosPainel(params);
-  return banco().begin('isolation level repeatable read read only', async (tx) => montarPainel(await dadosPainel(tx, owner, f), f));
+  return banco().begin('isolation level repeatable read read only', async (tx) => {
+    const d = await dadosPainel(tx, owner, f);
+    const resultado = montarPainel(d, f);
+    const incluirComprasDaOficina = !(f.projetoId || f.veiculoId || f.pecaId || f.categoriaId || f.categoriaDespesaId || f.tipoServicoId);
+    const ferramentas = incluirComprasDaOficina ? await todos(tx, 'ferramentas', owner) : [];
+    const comprasFerramentas = somar(ferramentas.filter((t) => t.propriedade === 'PROPRIA' && incluiData(f, t.dataAquisicao)),
+      (t) => dinheiro(t.quantidade, t.valorAquisicao));
+    const despesasIds = new Set(d.despesas.map((x) => x.id));
+    const entradas = d.movimentos.filter((m) => m.tipo === 'ENTRADA' && incluiData(f, m.data) &&
+      (m.despesaId ? despesasIds.has(m.despesaId) : incluirComprasDaOficina));
+    const valorEntrada = (m) => dinheiro(m.quantidade, m.valorUnitario);
+    const comprasProdutos = somar(entradas, valorEntrada);
+    const comprasProdutosSemDespesa = somar(entradas.filter((m) => !m.despesaId), valorEntrada);
+
+    Object.assign(resultado.resumo, {
+      gastosTotais: Number(decimal(resultado.resumo.desembolso).plus(comprasFerramentas).plus(comprasProdutosSemDespesa)),
+      comprasFerramentas: Number(comprasFerramentas),
+      comprasProdutos: Number(comprasProdutos),
+    });
+    return resultado;
+  });
 }

@@ -299,4 +299,36 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
       assert.deepEqual(await json(`historico-status/${evento.id}`, { token }), { ...evento, projetoId: null });
     }
   });
+
+  await t.test('soma compras no Dashboard e conta as entradas vinculadas pelo pagamento da despesa', async () => {
+    const dataAquisicao = '2026-10-09';
+    const filtro = `de=${dataAquisicao}&ate=${dataAquisicao}`;
+    const categoriaId = (await json('categorias-ferramentas', { token })).itens[0].id;
+    await cadastro('ferramentas', { nome: 'Soquetes', categoriaId, dataAquisicao, quantidade: 2, valorAquisicao: 23.45 });
+    await cadastro('ferramentas', { nome: 'Compressor alugado', categoriaId, dataAquisicao, propriedade: 'ALUGADA', valorAquisicao: 90 });
+    await cadastro('ferramentas', { nome: 'Torquímetro antigo', categoriaId, valorAquisicao: 80 });
+
+    const material = await cadastro('produtos', { nome: 'Selador', categoriaId: categoriaProduto, unidade: '1 L' });
+    const dadosDespesa = { projetoId: projeto.id, categoriaId: categoriaDespesa, data: dataAquisicao,
+      status: 'PAGA', dataPagamento: dataAquisicao };
+    const compra = await cadastro('despesas', { ...dadosDespesa, descricao: 'Compra de selador', quantidade: 2.5, valorUnitario: 10.05 });
+    await cadastro('despesas', { ...dadosDespesa, descricao: 'Despesa direta', valorUnitario: 7 });
+    const entrada = { produtoId: material.id, tipo: 'ENTRADA', data: dataAquisicao };
+    await cadastro('movimentacoes', { ...entrada, despesaId: compra.id, quantidade: 2.5, valorUnitario: 10.05 });
+    await cadastro('movimentacoes', { ...entrada, quantidade: 0.3333, valorUnitario: 10 });
+    await cadastro('movimentacoes', { ...entrada, tipo: 'SAIDA', quantidade: 1 });
+
+    const { resumo } = await json(`dashboard?${filtro}`, { token });
+    assert.equal(resumo.desembolso, 32.13);
+    assert.equal(resumo.custoProjeto, 7);
+    assert.equal(resumo.comprasFerramentas, 46.9);
+    assert.equal(resumo.comprasProdutos, 28.46);
+    assert.equal(resumo.gastosTotais, 82.36);
+
+    const porProjeto = (await json(`dashboard?${filtro}&projetoId=${projeto.id}`, { token })).resumo;
+    assert.equal(porProjeto.comprasFerramentas, 0);
+    assert.equal(porProjeto.comprasProdutos, 25.13);
+    assert.equal(porProjeto.gastosTotais, 32.13);
+    assert.equal((await json(`dashboard?${filtro}`, { token: outro.token })).resumo.gastosTotais, 0);
+  });
 });
