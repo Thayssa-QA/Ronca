@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import postgres from 'postgres';
 
@@ -170,7 +170,7 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     const categoriaFerramenta = (await json('categorias-ferramentas', { token })).itens[0].id;
     const itens = [
       { tipo: 'ferramentas', nome: 'Chave combinada', marca: 'Marca de teste', dataCompra: data,
-        categoriaId: categoriaFerramenta, quantidade: '2', valorUnitario: '12.50' },
+        categoriaId: categoriaFerramenta, quantidade: '2', valorUnitario: '20.00' },
       { tipo: 'produtos', nome: 'Líquido de polimento', dataCompra: data, categoriaId: categoriaProduto,
         quantidade: '2.5', valorUnitario: '10.05', unidade: 'L' },
       { tipo: 'pecas', nome: 'Paralama', marca: 'Marca de teste', dataCompra: data, categoriaId: categoriaPeca,
@@ -189,8 +189,9 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     const [resultado, repeticao] = await Promise.all([enviar(itens, 201), enviar(itens, 201)]);
     assert.deepEqual(repeticao, resultado);
     await enviar([{ ...itens[0], nome: 'Outro item' }], 409);
+    await enviar([{ ...itens[0], valorUnitario: '10.00' }, ...itens.slice(1)], 409);
     const [ferramenta, produtoNovo, pecaNova] = await Promise.all(resultado.registros.map(({ tipo, id }) => json(`${tipo}/${id}`, { token })));
-    assert.equal(ferramenta.valorAquisicao, 25);
+    assert.equal(ferramenta.valorAquisicao, 20);
     assert.equal(ferramenta.dataAquisicao, data);
     assert.equal(ferramenta.quantidade, 2);
     assert.equal(produtoNovo.quantidadeDisponivel, 2.5);
@@ -214,6 +215,25 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     const auditoria = (await json('auditoria?q=EXCLUIR', { token })).itens;
     assert.ok(auditoria.some(({ acao, recurso, registroId }) => acao === 'EXCLUIR' && recurso === 'produtos' && registroId === produtoNovo.id));
     assert.ok(auditoria.some(({ acao, recurso, registroId }) => acao === 'EXCLUIR' && recurso === 'movimentacoes' && registroId === movimentos.itens[0].id));
+  });
+
+  await t.test('reconhece a repetição de uma importação antiga de ferramentas', async () => {
+    const categoriaId = (await json('categorias-ferramentas', { token })).itens[0].id;
+    const nome = 'Chave da importação anterior';
+    const marca = 'Marca de teste';
+    const ferramenta = await cadastro('ferramentas', { nome, marca, categoriaId, dataAquisicao: data, quantidade: 2, valorAquisicao: 40 });
+    const dadosAnteriores = [{ tipo: 'ferramentas', campos: {
+      nome, marca, categoriaId, dataAquisicao: data, quantidade: 2, valorAquisicao: '40.00',
+    } }];
+    const hash = createHash('sha256').update(JSON.stringify(dadosAnteriores)).digest('hex');
+    const chave = randomUUID();
+    const registros = [{ tipo: 'ferramentas', id: ferramenta.id }];
+    await admin`INSERT INTO ${tabela(admin, 'importacoes_notas')} (owner_id, chave_operacao, hash_operacao, registros)
+      SELECT owner_id, ${chave}, ${hash}, ${admin.json(registros)} FROM ${tabela(admin, 'ferramentas')} WHERE id = ${ferramenta.id}`;
+    const retorno = await json('importacoes/notas', { method: 'POST', token, chave, body: { itens: [{
+      tipo: 'ferramentas', nome, marca, categoriaId, quantidade: '2', dataCompra: data, valorUnitario: '20.00',
+    }] } }, 201);
+    assert.deepEqual(retorno.registros, registros);
   });
 
   await t.test('exclui cadastros sem uso e preserva os que participam do histórico', async () => {

@@ -16,7 +16,7 @@ function prepararItem(item) {
 
   if (item.tipo === 'ferramentas') {
     return { tipo: item.tipo, campos: { ...campos, dataAquisicao: data, quantidade: quantidade.toNumber(),
-      valorAquisicao: dinheiro(quantidade, valorUnitario) } };
+      valorAquisicao: valorUnitario } };
   }
   if (item.tipo === 'pecas') {
     return { tipo: item.tipo, campos: { ...campos, projetoId: item.projetoId ?? null, codigo: item.codigo ?? null,
@@ -24,6 +24,15 @@ function prepararItem(item) {
   }
   return { tipo: item.tipo, campos: { ...campos, unidade: item.unidade ?? null, dataCompra: data },
     entrada: { tipo: 'ENTRADA', data, quantidade: quantidade.toString(), valorUnitario } };
+}
+
+const hashImportacao = (dados) => createHash('sha256').update(JSON.stringify(dados)).digest('hex');
+
+function hashAnterior(dados) {
+  // Repetições de importações antigas usavam o total das ferramentas no hash.
+  return hashImportacao(dados.map((item) => item.tipo === 'ferramentas'
+    ? { ...item, campos: { ...item.campos, valorAquisicao: dinheiro(item.campos.quantidade, item.campos.valorAquisicao) } }
+    : item));
 }
 
 async function comNumeroItem(indice, executar) {
@@ -40,7 +49,7 @@ export async function importarNota(owner, { itens }, chave) {
   }
   if (!Array.isArray(itens) || !itens.length || itens.length > 50) invalido('Selecione de 1 a 50 itens por importação.');
   const dados = await Promise.all(itens.map((item, i) => comNumeroItem(i, () => prepararItem(item))));
-  const hash = createHash('sha256').update(JSON.stringify(dados)).digest('hex');
+  const hash = hashImportacao({ itens: dados });
 
   return banco().begin(async (tx) => {
     await bloquear(tx, owner);
@@ -48,7 +57,9 @@ export async function importarNota(owner, { itens }, chave) {
     const [anterior] = await tx`SELECT hash_operacao, registros FROM ${tabelaNotas}
       WHERE owner_id = ${owner} AND chave_operacao = ${chave}`;
     if (anterior) {
-      if (anterior.hash_operacao !== hash) conflito('A chave de importação já foi usada com outros dados.');
+      if (anterior.hash_operacao !== hash && anterior.hash_operacao !== hashAnterior(dados)) {
+        conflito('A chave de importação já foi usada com outros dados.');
+      }
       return { registros: anterior.registros };
     }
 

@@ -84,7 +84,7 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 `POST /api/importacoes/notas` recebe um objeto `{ "itens": [...] }` com até 50 itens revisados. Envie um UUID no cabeçalho `Idempotency-Key`. A repetição com a mesma chave e os mesmos dados devolve os registros criados na primeira solicitação.
 
-Cada item exige `tipo` (`ferramentas`, `pecas` ou `produtos`), `nome`, `categoriaId`, `dataCompra`, `quantidade` e `valorUnitario`. Informe também `projetoId` para peças e `unidade` para produtos. `marca` e o `codigo` da peça são opcionais. As ferramentas aceitam quantidades inteiras. Os valores unitários têm duas casas decimais.
+Cada item exige `tipo` (`ferramentas`, `pecas` ou `produtos`), `nome`, `categoriaId`, `dataCompra`, `quantidade` e `valorUnitario`. Informe também `projetoId` para peças e `unidade` para produtos. `marca` e o `codigo` da peça são opcionais. As ferramentas aceitam quantidades inteiras. O Ronca grava o preço por unidade em `valorAquisicao` no cadastro da ferramenta. Os valores unitários têm duas casas decimais.
 
 A operação cria todos os cadastros em uma transação e registra uma entrada de estoque para cada produto. Em caso de sucesso, retorna `201` com `{ "registros": [{ "tipo": "produtos", "id": 1 }] }`.
 
