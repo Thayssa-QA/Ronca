@@ -23,10 +23,6 @@ public class Produto extends Registro {
     @Size(max = 255)
     public String unidade;
 
-    @Positive
-    @Digits(integer = 12, fraction = 4)
-    public BigDecimal quantidadePorUnidade;
-
     @NotNull
     @PositiveOrZero
     @Digits(integer = 12, fraction = 4)

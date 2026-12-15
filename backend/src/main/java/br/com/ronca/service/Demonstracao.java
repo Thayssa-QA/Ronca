@@ -106,7 +106,7 @@ public class Demonstracao implements ApplicationRunner {
         long abrasivo = categoria(owner, CategoriaProduto.class, "Abrasivos");
         long tinta = categoria(owner, CategoriaProduto.class, "Tintas e primários");
         long lixas = criar(owner, Recurso.PRODUTOS, obj("nome", "Lixa P320", "categoriaId", abrasivo, "marca", "Linha Oficina",
-            "unidade", "UN", "estoqueMinimo", 10, "fornecedorId", fornecedor));
+            "unidade", "folha", "estoqueMinimo", 10, "fornecedorId", fornecedor));
         long primer = criar(owner, Recurso.PRODUTOS, obj("nome", "Primer PU", "categoriaId", tinta, "unidade", "L",
             "estoqueMinimo", 2, "validade", hoje.plusMonths(9), "fornecedorId", fornecedor));
         long eletricas = categoria(owner, CategoriaFerramenta.class, "Elétricas");

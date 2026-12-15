@@ -1,4 +1,3 @@
-import { unidadesMedida } from '../shared/unidades.js';
 import { recursos, campo, relacoes } from './recursos.js';
 import { titulos } from './relatorios.js';
 
@@ -7,7 +6,6 @@ const seg = [{ jwt: [] }];
 const formato = {
   id: { type: 'integer', format: 'int64' }, inteiro: { type: 'integer' }, booleano: { type: 'boolean' },
   moeda: { type: 'number' }, quantidade: { type: 'number' }, data: { type: 'string', format: 'date' },
-  unidade: { type: 'string', enum: unidadesMedida },
   ano: { oneOf: [{ type: 'integer', minimum: 1886, maximum: 2200 }, { type: 'string', pattern: '^[0-9]{4}$' }] },
 };
 
@@ -25,7 +23,7 @@ const itemNota = {
   ...objeto({
     tipo: { type: 'string', enum: ['ferramentas', 'pecas', 'produtos'] },
     nome: texto, marca: texto, dataCompra: formato.data, quantidade: decimalNota, valorUnitario: decimalNota,
-    categoriaId: formato.id, projetoId: formato.id, codigo: texto, unidade: formato.unidade, quantidadePorUnidade: decimalNota,
+    categoriaId: formato.id, projetoId: formato.id, codigo: texto, unidade: texto,
   }),
   required: ['tipo', 'nome', 'dataCompra', 'quantidade', 'valorUnitario', 'categoriaId'],
 };

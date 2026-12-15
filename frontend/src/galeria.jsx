@@ -4,7 +4,6 @@ import { api, baixar, dataBr, hoje, query } from './api.js';
 import { CampoData } from './campo-data.jsx';
 import { fases, rotulo } from './modelos.js';
 import { Cabecalho, Carregando, Dialogo, Etiqueta, Falha, Paginas, Selecao, Vazio, opcoes, opcoesRegistro, useArquivo, useDados, useListas } from './ui.jsx';
-import { preencherVinculosUnicos, projetosDoVeiculo } from './vinculos.js';
 
 const origem = {
   veiculoId: ['veiculos', 'Veículo'], projetoId: ['projetos', 'Projeto'], pecaId: ['pecas', 'Peça'], etapaId: ['etapas', 'Etapa'],
@@ -13,8 +12,8 @@ const origem = {
 
 function SelecionarVinculo({ campo, valor, valores, listas, aoMudar, requerido }) {
   const [rota, titulo] = origem[campo];
-  const candidatos = campo === 'projetoId' ? projetosDoVeiculo(listas.projetos, valores.veiculoId) : listas[rota] || [];
-  const itens = candidatos.filter((i) => (!valores.projetoId || !i.projetoId || String(i.projetoId) === String(valores.projetoId))
+  const itens = (listas[rota] || []).filter((i) => (!valores.projetoId || !i.projetoId || String(i.projetoId) === String(valores.projetoId))
+    && (campo !== 'projetoId' || !valores.veiculoId || String(i.veiculoId) === String(valores.veiculoId))
     && (campo !== 'etapaId' || !valores.pecaId || String(i.pecaId) === String(valores.pecaId)));
   return <Selecao label={titulo} valor={valor} aoMudar={aoMudar} requerido={requerido} opcoes={opcoesRegistro(rota, itens)}
     vazio={requerido ? 'Selecione' : 'Todos / sem vínculo'} />;
@@ -90,8 +89,7 @@ function tipoPelaExtensao(nome) {
 function Upload({ listas, erroListas, iniciais, aoFechar, aoSalvar }) {
   const [arquivo, setArquivo] = useState(null);
   const envioAtual = useRef(null);
-  const [rascunho, setValores] = useState(() => ({ data: hoje(), projetoId: undefined, ...iniciais, fase: iniciais.fase || 'GERAL' }));
-  const valores = preencherVinculosUnicos(rascunho, listas);
+  const [valores, setValores] = useState(() => ({ data: hoje(), ...iniciais, fase: iniciais.fase || 'GERAL' }));
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   function mudar(c, v) {

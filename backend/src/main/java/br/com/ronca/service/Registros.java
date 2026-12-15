@@ -21,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class Registros {
     private static final Logger LOG = LoggerFactory.getLogger(Registros.class);
     private static final Set<String> CONTROLE = Set.of("id", "ownerId", "criadoEm", "atualizadoEm", "excluidoEm", "versao");
-    private static final Set<String> UNIDADES_MEDIDA = Set.of("UN", "M", "CM", "MM", "M2", "M3", "KG", "G", "L", "ML");
     private final OficinaRepository repo;
     private final ObjectMapper json;
     private final Validator validator;
@@ -190,13 +189,6 @@ public class Registros {
     private void aplicarRegras(Registro registro, ObjectNode antes, List<Long> pecas, List<Long> ferramentas, List<Long> deps) {
         switch (registro) {
             case Projeto p -> Regras.periodo(p.inicio, p.previsao);
-            case Produto p -> {
-                if (!p.unidade.equals(antes.path("unidade").asText())) {
-                    String unidade = p.unidade.strip().toUpperCase(Locale.ROOT);
-                    if (!UNIDADES_MEDIDA.contains(unidade)) throw new RegraException("Selecione uma unidade de medida válida.");
-                    p.unidade = unidade;
-                }
-            }
             case Peca p -> {
                 if (p.codigo != null && p.codigo.isBlank()) p.codigo = null;
                 if (Regras.PECAS_CONCLUIDAS.contains(p.status) && p.conclusao == null) p.conclusao = LocalDate.now(RoncaApplication.ZONE);

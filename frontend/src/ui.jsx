@@ -1,7 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { AlertCircle, ChevronDown, ChevronLeft, ChevronRight, CircleHelp, Gauge, LoaderCircle, X } from 'lucide-react';
 import { api, listarTodos, query } from './api.js';
-import { unidadesMedida } from '../../shared/unidades.js';
 import { nomeRegistro, rotulo } from './modelos.js';
 
 export function Marca() {
@@ -84,13 +83,6 @@ export function Selecao({ label, valor, aoMudar, opcoes, vazio, requerido = fals
 }
 
 export const opcoes = (valores) => valores.map((id) => ({ id, nome: rotulo(id) }));
-
-export function SelecaoUnidade({ valor, aoMudar, unidadeAnterior }) {
-  const unidades = unidadeAnterior && !unidadesMedida.includes(unidadeAnterior)
-    ? [...unidadesMedida, unidadeAnterior]
-    : unidadesMedida;
-  return <Selecao label="Unidade de medida" valor={valor} aoMudar={aoMudar} opcoes={opcoes(unidades)} vazio="Selecione" requerido />;
-}
 export const opcoesRegistro = (rota, itens = []) => itens.map((item) => ({ id: item.id, nome: nomeRegistro(rota, item) }));
 
 export function useDados(rota, revisao = 0) {
