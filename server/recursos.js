@@ -1,6 +1,7 @@
 // Mapeia o contrato JSON para as tabelas das migrations PostgreSQL.
 export const recursos = {
   'veiculos': { tabela: 'veiculos', busca: 'marca modelo placa', data: 'dataAquisicao',
+    conflitoExclusao: 'Este veículo está vinculado a projetos. Confira os vínculos antes de excluir.',
     campos: {
       marca: { tipo: 'texto', obrigatorio: true },
       modelo: { tipo: 'texto', obrigatorio: true },
@@ -38,6 +39,7 @@ export const recursos = {
     },
   },
   'pecas': { tabela: 'pecas', busca: 'nome codigo marca problemas', data: 'previsao', refs: { projetoId: 'projetos', categoriaId: 'categorias-pecas' },
+    conflitoExclusao: 'Esta peça está vinculada a etapas, atividades, despesas ou anexos. Confira os vínculos antes de excluir.',
     campos: {
       nome: { tipo: 'texto', obrigatorio: true },
       projetoId: { tipo: 'id', obrigatorio: true },
@@ -95,7 +97,7 @@ export const recursos = {
     },
   },
   'fornecedores': { tabela: 'fornecedores', busca: 'nome contato documento',
-    exclusaoDefinitiva: 'Este fornecedor está vinculado a produtos ou despesas. Confira os vínculos antes de excluir.',
+    conflitoExclusao: 'Este fornecedor está vinculado a produtos ou despesas. Confira os vínculos antes de excluir.',
     campos: {
       nome: { tipo: 'texto', obrigatorio: true },
       contato: 'texto',
@@ -113,7 +115,7 @@ export const recursos = {
     },
   },
   'produtos': { tabela: 'produtos', busca: 'nome marca unidade', data: 'dataCompra', refs: { categoriaId: 'categorias-produtos', fornecedorId: 'fornecedores' },
-    exclusaoDefinitiva: 'Este produto tem movimentações vinculadas. A exclusão só permite uma entrada inicial sem vínculo.',
+    conflitoExclusao: 'Este produto tem movimentações vinculadas. A exclusão só permite uma entrada inicial sem vínculo.',
     campos: {
       nome: { tipo: 'texto', obrigatorio: true },
       marca: 'texto',
@@ -136,7 +138,7 @@ export const recursos = {
     },
   },
   'ferramentas': { tabela: 'ferramentas', busca: 'nome marca modelo', data: 'dataAquisicao', refs: { categoriaId: 'categorias-ferramentas' },
-    exclusaoDefinitiva: 'Esta ferramenta está vinculada a atividades ou manutenções. Confira os vínculos antes de excluir.',
+    conflitoExclusao: 'Esta ferramenta está vinculada a atividades ou manutenções. Confira os vínculos antes de excluir.',
     campos: {
       nome: { tipo: 'texto', obrigatorio: true },
       marca: 'texto',
@@ -162,6 +164,7 @@ export const recursos = {
     },
   },
   'despesas': { tabela: 'despesas', busca: 'descricao formaPagamento', data: 'data', refs: { projetoId: 'projetos', pecaId: 'pecas', categoriaId: 'categorias-despesas', fornecedorId: 'fornecedores' },
+    conflitoExclusao: 'Esta despesa está vinculada a uma entrada de estoque, manutenção ou anexo. Confira os vínculos antes de excluir.',
     campos: {
       descricao: { tipo: 'texto', obrigatorio: true },
       categoriaId: { tipo: 'id', obrigatorio: true },

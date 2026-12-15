@@ -48,6 +48,10 @@ const n = () => txt('nome', 'Nome', true);
 const titulo = () => txt('descricao', 'Descrição', true);
 const comum = (titulo, singular) => ({ titulo, singular, campos: [n(), desc()], colunas: ['nome', 'descricao'] });
 
+export const quantidadePorUnidade = campo('unidade', 'Quantidade por unidade', 'texto', {
+  requerido: true, placeholder: '1 Folha, 1 L ou 500 ML',
+});
+
 export const modelos = {
   projetos: { titulo: 'Projetos', singular: 'projeto', acao: 'Novo projeto', descricao: 'Acompanhe as restaurações e seus orçamentos.',
     campos: [txt('nome', 'Nome do projeto', true), ref('veiculoId', 'Veículo', 'veiculos', true),
@@ -89,8 +93,7 @@ export const modelos = {
       campo('concluido', 'Item concluído', 'booleano', { inicial: false })],
     colunas: ['descricao', 'etapaId', 'pendenciaId', 'concluido'], filtros: ['etapaId', 'pendenciaId'] },
   produtos: { titulo: 'Produtos e estoque', singular: 'produto', acao: 'Novo produto', descricao: 'Controle materiais, saldos e limites de reposição.',
-    exclusaoDefinitiva: true,
-    campos: [n(), txt('marca', 'Marca'), ref('categoriaId', 'Categoria', 'categorias-produtos', true), txt('unidade', 'Unidade de medida', true),
+    campos: [n(), txt('marca', 'Marca'), ref('categoriaId', 'Categoria', 'categorias-produtos', true), quantidadePorUnidade,
       fornecedor(), dia('dataCompra', 'Última compra'), dia('validade', 'Validade'), qtd('estoqueMinimo', 'Estoque mínimo'), obs()],
     extras: [campo('quantidadeAdquirida', 'Quantidade adquirida', 'quantidade'), campo('quantidadeDisponivel', 'Saldo disponível', 'quantidade'),
       campo('valorUnitario', 'Custo médio unitário', 'moeda'), campo('estoqueBaixo', 'Estoque baixo', 'alerta')],
@@ -105,7 +108,6 @@ export const modelos = {
     colunas: ['data', 'produtoId', 'tipo', 'quantidade', 'valorUnitario', 'atividadeId'], filtros: ['produtoId', 'tipo', 'atividadeId', 'despesaId'],
     imutavel: true, especial: true },
   ferramentas: { titulo: 'Ferramentas', singular: 'ferramenta', acao: 'Nova ferramenta', descricao: 'Gerencie equipamentos próprios, alugados e emprestados.',
-    exclusaoDefinitiva: true,
     campos: [n(), txt('marca', 'Marca'), txt('modelo', 'Modelo'), ref('categoriaId', 'Categoria', 'categorias-ferramentas', true),
       opcao('propriedade', 'Propriedade', ['PROPRIA', 'ALUGADA', 'EMPRESTADA']), brl('valorAquisicao', 'Valor unitário'), dia('dataAquisicao', 'Data de aquisição'),
       txt('conservacao', 'Estado de conservação'), inteiro('quantidade', 'Quantidade', 1), txt('localizacao', 'Local de armazenamento'),
@@ -125,7 +127,6 @@ export const modelos = {
     campos: [ref('despesaId', 'Despesa', 'despesas'), dia('data', 'Data'), brl('valor', 'Valor pago'), txt('forma', 'Forma de pagamento')],
     colunas: ['data', 'despesaId', 'valor', 'forma'], filtros: ['despesaId'], imutavel: true },
   fornecedores: { titulo: 'Fornecedores', singular: 'fornecedor', acao: 'Novo fornecedor', descricao: 'Contatos de compras e serviços terceirizados.',
-    exclusaoDefinitiva: true,
     campos: [n(), txt('contato', 'Contato'), campo('email', 'E-mail', 'email'), txt('telefone', 'Telefone'), txt('documento', 'CPF ou CNPJ'),
       area('endereco', 'Endereço'), obs()],
     colunas: ['nome', 'contato', 'telefone', 'email', 'documento'] },

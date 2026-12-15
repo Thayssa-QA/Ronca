@@ -248,7 +248,7 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     assert.equal((await excluir('fornecedores', fornecedor.id)).status, 409);
     assert.equal((await excluir('ferramentas', ferramentaEmUso.id)).status, 409);
     assert.equal((await excluir('produtos', produto.id)).status, 409);
-    assert.equal((await excluir('pecas', peca.id)).status, 404);
+    assert.equal((await excluir('pecas', peca.id)).status, 409);
     assert.equal((await json(`produtos/${produto.id}`, { token })).quantidadeDisponivel, 10);
 
     await editar('produtos', produtoVinculado.id, { fornecedorId: null });
@@ -256,6 +256,47 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
       assert.equal((await excluir(rota, registro.id)).status, 204);
       await json(`${rota}/${registro.id}`, { token }, 404);
       assert.equal((await excluir(rota, registro.id)).status, 404);
+    }
+  });
+
+  await t.test('exclui despesas e seus pagamentos sem desfazer entradas de estoque vinculadas', async () => {
+    const pagamentos = (await json(`pagamentos?despesaId=${despesa.id}`, { token })).itens;
+    assert.equal(pagamentos.length, 1);
+    assert.equal((await excluir('pagamentos', pagamentos[0].id)).status, 404);
+    assert.equal((await excluir('despesas', despesa.id)).status, 409);
+    assert.deepEqual((await json(`pagamentos?despesaId=${despesa.id}`, { token })).itens, pagamentos);
+
+    const avulsa = await cadastro('despesas', { descricao: 'Despesa avulsa', projetoId: projeto.id,
+      categoriaId: categoriaDespesa, data, dataPagamento: data, status: 'PAGA', valorUnitario: 20 });
+    await editar('despesas', avulsa.id, { status: 'PENDENTE' });
+    await editar('despesas', avulsa.id, { status: 'PAGA', dataPagamento: data });
+    const contarPagamentos = () => admin`SELECT id FROM ${tabela(admin, 'pagamentos')} WHERE despesa_id = ${avulsa.id}`;
+    assert.equal((await contarPagamentos()).length, 2);
+    assert.equal((await excluir('despesas', avulsa.id, outro.token)).status, 404);
+    assert.equal((await excluir('despesas', avulsa.id)).status, 204);
+    assert.equal((await contarPagamentos()).length, 0);
+    await json(`despesas/${avulsa.id}`, { token }, 404);
+  });
+
+  await t.test('exclui cadastros de restauração e mantém o histórico de status', async () => {
+    const carro = await cadastro('veiculos', { marca: 'Ford', modelo: 'Corcel', ano: 1977 });
+    const restauracao = await cadastro('projetos', { nome: 'Projeto temporário', veiculoId: carro.id });
+    const item = await cadastro('pecas', { nome: 'Para-lama', projetoId: restauracao.id, categoriaId: categoriaPeca });
+    const historico = (await json(`historico-status?projetoId=${restauracao.id}`, { token })).itens;
+    assert.equal(historico.length, 2);
+    assert.equal((await excluir('veiculos', carro.id)).status, 409);
+    assert.equal((await excluir('projetos', restauracao.id)).status, 409);
+    assert.deepEqual((await json(`historico-status?projetoId=${restauracao.id}`, { token })).itens, historico);
+
+    const registro = await cadastro('atividades', { descricao: 'Atividade temporária', projetoId: restauracao.id, tipoServicoId,
+      data, inicio: '08:00', termino: '09:00', responsavel: 'Técnica', pecaIds: [item.id] });
+    assert.equal((await excluir('pecas', item.id)).status, 409);
+    for (const [rota, reg] of [['atividades', registro], ['pecas', item], ['projetos', restauracao], ['veiculos', carro]]) {
+      assert.equal((await excluir(rota, reg.id)).status, 204);
+      await json(`${rota}/${reg.id}`, { token }, 404);
+    }
+    for (const evento of historico) {
+      assert.deepEqual(await json(`historico-status/${evento.id}`, { token }), { ...evento, projetoId: null });
     }
   });
 });

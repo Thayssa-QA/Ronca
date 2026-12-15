@@ -62,7 +62,7 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 ## Exclusão de cadastros
 
-`DELETE /api/{recurso}/{id}/definitivo` exclui uma ferramenta, um fornecedor ou um produto da conta autenticada e registra a operação na auditoria. O produto pode ter uma única entrada inicial de estoque, sem vínculo, removida na mesma transação. Cadastros com registros vinculados ou histórico de movimentações fora desse caso retornam `409`. A rota padrão `DELETE /api/{recurso}/{id}` arquiva o registro.
+`DELETE /api/{recurso}/{id}/definitivo` exclui um cadastro editável da conta autenticada e registra a operação na auditoria. A exclusão de uma despesa remove também os pagamentos gerados por ela. A exclusão de um produto permite remover uma única entrada inicial de estoque sem vínculo. As remoções ocorrem na mesma transação. Outros registros que dependem do cadastro, como um projeto de um veículo ou uma entrada de estoque vinculada à despesa, resultam em `409`. A rota padrão `DELETE /api/{recurso}/{id}` arquiva o registro.
 
 ## Estoque
 

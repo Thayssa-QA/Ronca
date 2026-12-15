@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { api } from './api.js';
 import { CampoData } from './campo-data.jsx';
+import { quantidadePorUnidade } from './modelos.js';
 import { Carregando, Dialogo, Falha, Selecao, opcoesRegistro, useListas } from './ui.jsx';
 
 export const tiposImportacao = [
@@ -14,11 +15,11 @@ const limiteImportacao = 50;
 const origens = ['projetos', ...tiposImportacao.map(({ id }) => 'categorias-' + id)];
 const aceitar = '.xml,.pdf,.jpg,.jpeg,.png,.webp';
 
-function CampoNota({ nome, item, chave, mudar, tipo = 'text', requerido = true, min, max, passo, largo }) {
+function CampoNota({ nome, item, chave, mudar, tipo = 'text', requerido = true, min, max, passo, largo, placeholder }) {
   return <label className={largo ? 'campo campo-largo' : 'campo'}><span>{nome}</span>
     <input type={tipo} value={item[chave]} required={requerido} min={min} max={max} step={passo}
       maxLength={tipo === 'text' ? 255 : undefined} inputMode={tipo === 'number' ? 'decimal' : undefined}
-      onChange={(e) => mudar(chave, e.target.value)} /></label>;
+      placeholder={placeholder} onChange={(e) => mudar(chave, e.target.value)} /></label>;
 }
 
 function ItemNota({ item, indice, listas, aoMudar, remover }) {
@@ -29,7 +30,7 @@ function ItemNota({ item, indice, listas, aoMudar, remover }) {
     <legend>Item {indice + 1}</legend>
     <div className="item-nota-cabecalho">
       <Selecao label="Tipo de cadastro" valor={item.tipo} aoMudar={(v) => aoMudar('tipo', v)} opcoes={tiposImportacao} requerido />
-      <button className="botao icone simples" type="button" onClick={remover} aria-label={`Remover item ${indice + 1}`}>
+      <button className="botao icone simples perigo" type="button" onClick={remover} aria-label={`Remover item ${indice + 1}`}>
         <Trash2 size={17} /></button>
     </div>
     <div className="grade-formulario">
@@ -41,7 +42,8 @@ function ItemNota({ item, indice, listas, aoMudar, remover }) {
       <CampoNota {...campo} chave="valorUnitario" nome="Valor unitário (R$)" tipo="number" min="0" passo="0.01" max="99999999999999.99" />
       <Selecao label="Categoria" valor={item.categoriaId} aoMudar={(v) => aoMudar('categoriaId', v)}
         opcoes={opcoesRegistro(origem, listas[origem])} vazio="Selecione" requerido />
-      {item.tipo === 'produtos' && <CampoNota {...campo} chave="unidade" nome="Unidade de medida" />}
+      {item.tipo === 'produtos' && <CampoNota {...campo} chave={quantidadePorUnidade.chave} nome={quantidadePorUnidade.label}
+        requerido={quantidadePorUnidade.requerido} placeholder={quantidadePorUnidade.placeholder} />}
       {item.tipo === 'pecas' && <>
         <CampoNota {...campo} chave="codigo" nome="Código da peça" requerido={false} />
         <Selecao label="Projeto" valor={item.projetoId} aoMudar={(v) => aoMudar('projetoId', v)}

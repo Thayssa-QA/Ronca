@@ -14,6 +14,10 @@ const filtrosExtras = {
 };
 
 const acoesConfirmacao = { arquivar: 'Arquivar', excluir: 'Excluir definitivamente', estorno: 'Estornar' };
+const detalhesExclusao = {
+  produtos: 'A exclusão é permanente e remove também a entrada inicial de estoque, se houver.',
+  despesas: 'A exclusão é permanente e remove também os pagamentos gerados por esta despesa.',
+};
 
 function campoDo(modelo, chave) {
   return [...modelo.campos, ...(modelo.extras || [])].find((c) => c.chave === chave) || filtrosExtras[chave];
@@ -50,7 +54,7 @@ export function CampoFormulario({ campo: c, valores, aoAlterar, listas, editando
     <input type={tipo} value={valor} required={c.requerido} min={numerico ? c.min ?? 0 : undefined}
       max={c.max} step={numerico ? passo : undefined} maxLength={tipo === 'text' || tipo === 'email' ? 255 : undefined}
       inputMode={c.tipo === 'moeda' || c.tipo === 'quantidade' ? 'decimal' : undefined}
-      disabled={bloqueado} onChange={(e) => mudar(e.target.value)} />
+      placeholder={c.placeholder} disabled={bloqueado} onChange={(e) => mudar(e.target.value)} />
   </label>;
 }
 
@@ -284,7 +288,7 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
               {colunas.map((c, i) => <td key={c.chave} className={i === 0 ? 'celula-principal' : ''}>{valorCelula(c, r, listas)}</td>)}
               <td><button type="button" className="botao icone simples" aria-label={`Abrir ${nomeRegistro(rota, r)}`} onClick={() => setModal({ tipo: 'ver', registro: r })}><Eye size={17} /></button>
                 {!modelo.imutavel && <button type="button" className="botao icone simples" aria-label={`Editar ${nomeRegistro(rota, r)}`} onClick={() => setModal({ tipo: 'editar', registro: r })}><Edit3 size={16} /></button>}
-                {modelo.exclusaoDefinitiva && <button type="button" className="botao icone perigo" title="Excluir"
+                {!modelo.imutavel && <button type="button" className="botao icone simples perigo" title="Excluir"
                   aria-label={`Excluir ${nomeRegistro(rota, r)}`} onClick={() => confirmar('excluir', r)}><Trash2 size={16} /></button>}</td>
             </tr>)}</tbody>
           </table></div>}
@@ -298,7 +302,7 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
       <Detalhes rota={rota} modelo={modelo} registro={selecionado} listas={listas} aoFechar={fechar}
         aoEditar={() => setModal({ tipo: 'editar', registro: selecionado })}
         aoArquivar={() => confirmar('arquivar', selecionado)}
-        aoExcluir={modelo.exclusaoDefinitiva ? () => confirmar('excluir', selecionado) : undefined}
+        aoExcluir={() => confirmar('excluir', selecionado)}
         aoEstornar={() => confirmar('estorno', selecionado)} />}
     {['novo', 'editar'].includes(modal?.tipo) && <Editor key={`${rota}-${modal.registro?.id || 'novo'}`} rota={rota} registro={modal.registro}
       iniciais={parametros} aoFechar={fechar} aoSalvar={() => { notificar('Registro salvo.'); fechar(); atualizar(); }} />}
@@ -309,9 +313,7 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
       <div className="formulario"><p>{modal.tipo === 'estorno'
         ? 'A quantidade retornará ao estoque e será retirada do custo da atividade.'
         : `${acaoConfirmada} “${nomeRegistro(rota, modal.registro)}”?`}</p>
-        {modal.tipo === 'excluir' && <p>{rota === 'produtos'
-          ? 'A exclusão é permanente e remove também a entrada inicial de estoque, se houver.'
-          : 'A exclusão é permanente.'}</p>}
+        {modal.tipo === 'excluir' && <p>{detalhesExclusao[rota] || 'A exclusão é permanente.'}</p>}
         <Falha mensagem={erro} /><div className="rodape-formulario">
           <button className="botao" type="button" disabled={agindo} onClick={fechar}>Cancelar</button>
           <button className={`botao ${modal.tipo === 'excluir' ? 'perigo' : 'primario'}`} type="button" disabled={agindo}
@@ -332,7 +334,7 @@ function Detalhes({ rota, modelo, registro, listas, aoFechar, aoEditar, aoArquiv
         <a key={texto} className="botao" href={`#/${alvo}${query(filtros)}`}><Icone size={16} />{texto}</a>)}</div>}
       <div className="rodape-formulario">
         {!modelo.imutavel && <button className="botao" type="button" onClick={aoArquivar}>Arquivar</button>}
-        {aoExcluir && <button className="botao perigo" type="button" onClick={aoExcluir}><Trash2 size={16} />Excluir</button>}
+        {!modelo.imutavel && <button className="botao simples perigo" type="button" onClick={aoExcluir}><Trash2 size={16} />Excluir</button>}
         {rota === 'movimentacoes' && registro.tipo === 'CONSUMO' && <button className="botao perigo" type="button" onClick={aoEstornar}><RotateCcw size={16} />Estornar</button>}
         {!modelo.imutavel && <button className="botao primario" type="button" onClick={aoEditar}><Edit3 size={16} />Editar</button>}
       </div>

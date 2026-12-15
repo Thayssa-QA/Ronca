@@ -181,7 +181,7 @@ function AbrirAnexo({ anexo, aoFechar, aoExcluir }) {
       <Falha mensagem={erro} />
       {confirmar && <p role="status">Arquivar este anexo?</p>}
       <div className="rodape-formulario">
-        <button type="button" className="botao perigo" disabled={agindo} onClick={() => confirmar ? operar(true) : setConfirmar(true)}>
+        <button type="button" className="botao simples perigo" disabled={agindo} onClick={() => confirmar ? operar(true) : setConfirmar(true)}>
           <Trash2 size={16} />{confirmar ? 'Confirmar arquivamento' : 'Arquivar'}</button>
         <button type="button" className="botao primario" disabled={agindo} onClick={() => operar(false)}><Download size={16} />Baixar</button>
       </div>
