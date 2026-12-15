@@ -90,7 +90,7 @@ export const modelos = {
     colunas: ['descricao', 'etapaId', 'pendenciaId', 'concluido'], filtros: ['etapaId', 'pendenciaId'] },
   produtos: { titulo: 'Produtos e estoque', singular: 'produto', acao: 'Novo produto', descricao: 'Controle materiais, saldos e limites de reposição.',
     exclusaoDefinitiva: true,
-    campos: [n(), txt('marca', 'Marca'), ref('categoriaId', 'Categoria', 'categorias-produtos', true), txt('unidade', 'Unidade de medida', true),
+    campos: [n(), txt('marca', 'Marca'), ref('categoriaId', 'Categoria', 'categorias-produtos', true), txt('2 unidades', 'Quantidade na Embalagem', true),
       fornecedor(), dia('dataCompra', 'Última compra'), dia('validade', 'Validade'), qtd('estoqueMinimo', 'Estoque mínimo'), obs()],
     extras: [campo('quantidadeAdquirida', 'Quantidade adquirida', 'quantidade'), campo('quantidadeDisponivel', 'Saldo disponível', 'quantidade'),
       campo('valorUnitario', 'Custo médio unitário', 'moeda'), campo('estoqueBaixo', 'Estoque baixo', 'alerta')],
