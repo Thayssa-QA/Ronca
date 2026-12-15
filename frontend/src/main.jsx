@@ -4,7 +4,7 @@ import {
   Bell, BookOpen, CalendarDays, CarFront, ChartNoAxesColumnIncreasing, ChevronRight, CircleDollarSign, ClipboardList,
   Gauge, Images, LogOut, Menu, Moon, Package, Settings, Sun, Truck, Wrench, X,
 } from 'lucide-react';
-import { hoje, query, sessao } from './api.js';
+import { dataBr, hoje, query, sessao } from './api.js';
 import { Dashboard } from './dashboard.jsx';
 import { Galeria } from './galeria.jsx';
 import { modelos } from './modelos.js';
@@ -99,7 +99,7 @@ function App() {
   const nomeSubpagina = grupos[pai]?.find(([id]) => id === pagina)?.[1];
   const props = { parametros: rota.parametros, revisao, atualizar: () => setRevisao((n) => n + 1), notificar: setMensagem };
   const iniciais = conta.usuario.nome.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
-  const dia = new Date(hoje() + 'T12:00:00Z').toLocaleDateString('pt-BR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  const dia = dataBr(hoje());
 
   return <div className="app">
     <a className="pular" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus(); }}>Ir para o conteúdo</a>

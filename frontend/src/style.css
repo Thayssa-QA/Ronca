@@ -143,6 +143,7 @@ svg { flex: 0 0 auto; }
 .filtros-painel { margin-bottom: 17px; padding: 12px 14px; border: 1px solid var(--borda); background: var(--superficie); border-radius: 10px; }
 .filtros-linha, .filtros-tabela { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 9px 14px; }
 .filtros-linha > .campo, .filtros-tabela > .campo { width: clamp(130px, 17vw, 215px); }
+.filtros-linha > .campo-data, .filtros-tabela > .campo-data { min-width: 150px; }
 .filtros-avancados { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linha); }
 .filtros-painel .falha { margin: 9px 0 0; }
 .filtros-linha .botao { min-height: 37px; }
@@ -154,6 +155,11 @@ input[type="checkbox"], input[type="range"] { accent-color: var(--laranja); }
 .campo input:focus, .campo textarea:focus, .campo select:focus { border-color: var(--laranja); }
 .campo input::placeholder { color: var(--discreto); }
 .campo textarea { resize: vertical; }
+.campo-data-controle { position: relative; display: flex; align-items: stretch; gap: 5px; }
+.campo-data-controle input[type="text"] { flex: 1; width: 0; }
+.campo-data-controle .botao { flex: 0 0 36px; }
+.campo-data-seletor { position: absolute; inset: 0 0 auto auto; opacity: 0; width: 36px; pointer-events: none; }
+.campo-data-controle input[aria-invalid="true"], .campo-data-erro { color: var(--vermelho); }
 .select { display: block; position: relative; }
 .select select { appearance: none; padding-right: 29px !important; }
 .select svg { position: absolute; right: 9px; top: calc(50% - 7px); pointer-events: none; }

@@ -6,6 +6,7 @@ const seg = [{ jwt: [] }];
 const formato = {
   id: { type: 'integer', format: 'int64' }, inteiro: { type: 'integer' }, booleano: { type: 'boolean' },
   moeda: { type: 'number' }, quantidade: { type: 'number' }, data: { type: 'string', format: 'date' },
+  ano: { oneOf: [{ type: 'integer', minimum: 1886, maximum: 2200 }, { type: 'string', pattern: '^[0-9]{4}$' }] },
 };
 
 function rotaEscrita(summary, schema, status = 201) {

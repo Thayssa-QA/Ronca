@@ -94,6 +94,20 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
   const categoriaDespesa = (await json('categorias-despesas', { token })).itens[0].id;
   assert.equal((await json('auth/login', { method: 'POST', body: { email, senha } })).usuario.nome, 'Oficina');
   const veiculo = await cadastro('veiculos', { marca: 'Chevrolet', modelo: 'Opala', ano: 1974 });
+  assert.equal(veiculo.ano, 1974);
+  await t.test('grava o ano como texto de quatro dígitos e mantém o contrato numérico da API', async () => {
+    const alterado = await editar('veiculos', veiculo.id, { ano: '1893' });
+    assert.equal(alterado.ano, 1893);
+    const [colunaAno] = await admin`SELECT data_type, character_maximum_length FROM information_schema.columns
+      WHERE table_schema = ${process.env.RONCA_DB_SCHEMA} AND table_name = 'veiculos' AND column_name = 'ano'`;
+    assert.equal(colunaAno.data_type, 'character varying');
+    assert.equal(colunaAno.character_maximum_length, 4);
+    const [armazenado] = await admin`SELECT ano FROM ${tabela(admin, 'veiculos')} WHERE id = ${veiculo.id}`;
+    assert.equal(armazenado.ano, '1893');
+    for (const ano of ['1.893', '189x', 1885, '2201', 1974.5]) await editar('veiculos', veiculo.id, { ano }, 400);
+    await assert.rejects(admin`UPDATE ${tabela(admin, 'veiculos')} SET ano = '0001' WHERE id = ${veiculo.id}`, { code: '23514' });
+    await editar('veiculos', veiculo.id, { ano: veiculo.ano });
+  });
   const projeto = await cadastro('projetos', { nome: 'Projeto da oficina', veiculoId: veiculo.id, orcamento: 9000, valorHora: 60 });
   const peca = await cadastro('pecas', { nome: 'Capô', codigo: 'F01', projetoId: projeto.id, categoriaId: categoriaPeca });
   const etapa = await cadastro('etapas', { nome: 'Lixar', projetoId: projeto.id, tipoServicoId, pecaId: peca.id });

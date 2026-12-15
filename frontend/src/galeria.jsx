@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileText, Image, ImagePlus, Images, Trash2 } from 'lucide-react';
 import { api, baixar, dataBr, hoje, query } from './api.js';
+import { CampoData } from './campo-data.jsx';
 import { fases, rotulo } from './modelos.js';
 import { Cabecalho, Carregando, Dialogo, Etiqueta, Falha, Paginas, Selecao, Vazio, opcoes, opcoesRegistro, useArquivo, useDados, useListas } from './ui.jsx';
 
@@ -47,8 +48,8 @@ export function Galeria({ parametros, revisao, atualizar, notificar }) {
       {['veiculoId', 'projetoId', 'pecaId', 'etapaId'].map((c) => <SelecionarVinculo key={c} campo={c} valor={filtros[c]} valores={filtros} listas={listas}
         aoMudar={(v) => filtrar(c, v)} />)}
       <Selecao label="Fase" valor={filtros.fase} aoMudar={(v) => filtrar('fase', v)} vazio="Todas" opcoes={opcoes(fases)} />
-      {[['de', 'De'], ['ate', 'Até']].map(([c, label]) => <label className="campo" key={c}><span>{label}</span><input type="date"
-        value={filtros[c] || ''} onChange={(e) => filtrar(c, e.target.value)} /></label>)}
+      {[['de', 'De'], ['ate', 'Até']].map(([c, label]) =>
+        <CampoData key={c} label={label} valor={filtros[c]} aoMudar={(v) => filtrar(c, v)} />)}
       {Object.values(filtros).some(Boolean) && <button className="botao simples" type="button" onClick={() => { setFiltros({}); setPagina(0); }}>Limpar filtros</button>}
     </div>
     <Falha mensagem={erro || erroListas} />
@@ -151,7 +152,7 @@ function Upload({ listas, erroListas, iniciais, aoFechar, aoSalvar }) {
         <Selecao label="Fase" valor={valores.fase} aoMudar={(v) => mudar('fase', v)} opcoes={opcoes(fases)} />
         {Object.keys(origem).filter((c) => c !== 'veiculoId').map((c) => <SelecionarVinculo key={c} campo={c} valor={valores[c]} valores={valores} listas={listas}
           requerido={c === 'projetoId'} aoMudar={(v) => mudar(c, v)} />)}
-        <label className="campo"><span>Data</span><input type="date" required value={valores.data} onChange={(e) => mudar('data', e.target.value)} /></label>
+        <CampoData label="Data" valor={valores.data} aoMudar={(v) => mudar('data', v)} requerido />
       </div>
       <div className="rodape-formulario"><button className="botao" type="button" onClick={aoFechar}>Cancelar</button>
         <button className="botao primario" type="submit" disabled={enviando || Boolean(erroListas)}>{enviando ? 'Enviando…' : 'Enviar anexo'}</button></div>

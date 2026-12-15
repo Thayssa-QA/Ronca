@@ -4,6 +4,7 @@ import {
   ClipboardCheck, Clock3, Filter, Gauge, PackageCheck, Plus, Wrench
 } from 'lucide-react';
 import { dataBr, horas, hoje, moeda, numero, porcento, query, tituloMes } from './api.js';
+import { CampoData } from './campo-data.jsx';
 import { Carregando, Cabecalho, Cartao, Etiqueta, Falha, Selecao, Vazio, opcoesRegistro, useArquivo, useDados, useListas } from './ui.jsx';
 import { Calendario, Gantt } from './planejamento.jsx';
 import { rotulo as rotulosStatus } from './modelos.js';
@@ -43,8 +44,7 @@ export function FiltrosPainel({ filtros, aoMudar, recolhivel = true }) {
         { id: '180', nome: 'Últimos 180 dias' }, { id: 'personalizado', nome: 'Personalizar período' },
       ]} />
       {periodo === 'personalizado' && [['de', 'De'], ['ate', 'Até']].map(([chave, label]) =>
-        <label className="campo" key={chave}><span>{label}</span><input type="date" value={filtros[chave] || ''}
-          onChange={(e) => mudar(chave, e.target.value)} /></label>)}
+        <CampoData key={chave} label={label} valor={filtros[chave]} aoMudar={(v) => mudar(chave, v)} />)}
       {recolhivel && <button className={`botao ${avancado ? 'selecionado' : ''}`} type="button" aria-expanded={avancado}
         onClick={() => setAvancado(!avancado)}><Filter size={16} />Mais filtros</button>}
       {Object.values(filtros).some(Boolean) && <button className="botao simples" type="button" onClick={() => { setPeriodo(''); aoMudar({}); }}>

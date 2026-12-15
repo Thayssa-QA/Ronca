@@ -77,7 +77,7 @@ export function dto(nome, registro) {
     const { tipo, oculto } = campo(def);
     if (oculto) continue;
     const valor = registro[chave];
-    result[chave] = valor != null && ['moeda', 'quantidade'].includes(tipo) ? Number(valor) : valor;
+    result[chave] = valor != null && ['moeda', 'quantidade', 'ano'].includes(tipo) ? Number(valor) : valor;
   }
   if (nome === 'produtos') result.estoqueBaixo = decimal(registro.quantidadeDisponivel).lte(registro.estoqueMinimo);
   return result;
@@ -141,6 +141,13 @@ function validarValor(chave, valor, definicao) {
     return null;
   }
   if (tipo === 'id') return id(valor, chave);
+  if (tipo === 'ano') {
+    const ano = typeof valor === 'number' ? String(valor) : valor;
+    if (typeof ano !== 'string' || !/^[0-9]{4}$/.test(ano) || ano < '1886' || ano > '2200') {
+      invalido('Informe um ano de fabricação com quatro dígitos, entre 1886 e 2200.');
+    }
+    return ano;
+  }
   if (tipo === 'inteiro') {
     if (!Number.isInteger(valor) || valor < 0 || valor > 2147483647) invalido(`Campo ${chave} inválido.`);
     return valor;
@@ -227,9 +234,6 @@ async function conferirChecklist(tx, owner, chave, identificador) {
 async function aplicarRegras(tx, nome, owner, dados, anterior, links) {
   const r = { ...anterior, ...dados };
   switch (nome) {
-    case 'veiculos':
-      if (r.ano < 1886 || r.ano > 2200) invalido('Ano de fabricação inválido.');
-      break;
     case 'projetos':
       periodo(r.inicio, r.previsao);
       break;

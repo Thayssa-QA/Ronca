@@ -73,8 +73,26 @@ export const horas = (valor) => {
 export const dataBr = (valor) => {
   if (!valor) return '—';
   if (String(valor).length === 10) return String(valor).split('-').reverse().join('/');
-  return new Date(valor).toLocaleDateString('pt-BR', { timeZone: 'America/Recife' });
+  return new Date(valor).toLocaleDateString('pt-BR', {
+    timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric',
+  });
 };
+
+export function mascararDataBr(valor) {
+  const texto = valor.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(texto)) return dataBr(texto);
+  const digitos = texto.replace(/\D/g, '').slice(0, 8);
+  return [digitos.slice(0, 2), digitos.slice(2, 4), digitos.slice(4)].filter(Boolean).join('/');
+}
+
+export function dataIsoBr(valor) {
+  const partes = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(valor);
+  if (!partes || partes[3] === '0000') return '';
+  const [, dia, mes, ano] = partes;
+  const iso = `${ano}-${mes}-${dia}`;
+  const data = new Date(iso + 'T00:00:00Z');
+  return Number.isFinite(data.valueOf()) && data.toISOString().slice(0, 10) === iso ? iso : '';
+}
 export function hoje() {
   const partes = Object.fromEntries(new Intl.DateTimeFormat('pt-BR', {
     timeZone: 'America/Recife', year: 'numeric', month: '2-digit', day: '2-digit',

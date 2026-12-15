@@ -4,7 +4,7 @@ export const recursos = {
     campos: {
       marca: { tipo: 'texto', obrigatorio: true },
       modelo: { tipo: 'texto', obrigatorio: true },
-      ano: { tipo: 'inteiro', obrigatorio: true },
+      ano: { tipo: 'ano', obrigatorio: true },
       placa: 'texto',
       quilometragem: { tipo: 'inteiro', obrigatorio: true, padrao: 0 },
       corOriginal: 'texto',

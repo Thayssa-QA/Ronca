@@ -17,7 +17,10 @@ public class Veiculo extends Registro {
     public String modelo;
 
     @NotNull
-    @Size(max = 5)
+    @Pattern(regexp = "[0-9]{4}")
+    @DecimalMin("1886")
+    @DecimalMax("2200")
+    @Column(length = 4)
     public String ano;
 
     @Size(max = 255)

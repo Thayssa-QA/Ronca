@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { api } from './api.js';
+import { CampoData } from './campo-data.jsx';
 import { Carregando, Dialogo, Falha, Selecao, opcoesRegistro, useListas } from './ui.jsx';
 
 export const tiposImportacao = [
@@ -34,7 +35,7 @@ function ItemNota({ item, indice, listas, aoMudar, remover }) {
     <div className="grade-formulario">
       <CampoNota {...campo} chave="nome" nome="Nome" largo />
       <CampoNota {...campo} chave="marca" nome="Marca" requerido={false} />
-      <CampoNota {...campo} chave="dataCompra" nome="Data da compra" tipo="date" />
+      <CampoData label="Data da compra" valor={item.dataCompra} aoMudar={(v) => aoMudar('dataCompra', v)} requerido />
       <CampoNota {...campo} chave="quantidade" nome="Quantidade" tipo="number" min={ferramenta ? '1' : '0.0001'}
         passo={ferramenta ? '1' : '0.0001'} max={ferramenta ? '2147483647' : '999999999999.9999'} />
       <CampoNota {...campo} chave="valorUnitario" nome="Valor unitário (R$)" tipo="number" min="0" passo="0.01" max="99999999999999.99" />

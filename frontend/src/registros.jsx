@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BookOpen, CalendarDays, ChevronRight, ClipboardList, Columns3, Edit3, Eye, FileScan, Filter, Image, List, Package,
   Plus, RotateCcw, Search, Trash2, Wrench } from 'lucide-react';
 import { api, dataBr, horas, moeda, navegar, numero, query } from './api.js';
+import { CampoData } from './campo-data.jsx';
 import { ImportarNota, tiposImportacao } from './importar-nota.jsx';
 import { modelos, nomeRegistro, opcao, ref, rotulo } from './modelos.js';
 import { Carregando, Dialogo, Etiqueta, Falha, Paginas, Selecao, Vazio, opcoes, opcoesRegistro, useDados, useListas } from './ui.jsx';
@@ -41,8 +42,9 @@ export function CampoFormulario({ campo: c, valores, aoAlterar, listas, editando
     onChange={(e) => mudar(e.target.checked)} />{c.label}</label>;
   if (c.tipo === 'area') return <label className="campo campo-largo"><span>{c.label}</span>
     <textarea rows="3" maxLength={c.maxLength || 20000} required={c.requerido} value={valor} onChange={(e) => mudar(e.target.value)} /></label>;
+  if (c.tipo === 'data') return <CampoData label={c.label} valor={valor} aoMudar={mudar} requerido={c.requerido} desativado={bloqueado} />;
   const numerico = ['moeda', 'inteiro', 'quantidade'].includes(c.tipo);
-  const tipo = { data: 'date', hora: 'time', email: 'email' }[c.tipo] || (numerico ? 'number' : 'text');
+  const tipo = { hora: 'time', email: 'email' }[c.tipo] || (numerico ? 'number' : 'text');
   const passo = { moeda: '0.01', quantidade: '0.0001' }[c.tipo] || '1';
   return <label className="campo"><span>{c.label}</span>
     <input type={tipo} value={valor} required={c.requerido} min={numerico ? c.min ?? 0 : undefined}
@@ -165,11 +167,13 @@ export function valorCelula(c, item, listas = {}) {
       return refItem ? nomeRegistro(c.origem, refItem) : `#${id}`;
     }).join(', ') : '—';
     case 'data': return dataBr(v);
-    case 'instante': return new Date(v).toLocaleString('pt-BR', { timeZone: 'America/Recife', dateStyle: 'short', timeStyle: 'short' });
+    case 'instante': return new Date(v).toLocaleString('pt-BR', {
+      timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
     case 'hora': return String(v).slice(0, 5);
     case 'duracao': return horas(v);
     case 'moeda': return moeda(v);
-    case 'inteiro':
+    case 'inteiro': return c.semAgrupamento ? String(v) : numero(v);
     case 'quantidade': return numero(v);
     case 'booleano': if (c.chave === 'maoObraPropria') return v ? 'Sim' : 'Não';
       return <span className={`etiqueta ${v ? 'positivo' : 'neutro'}`}>{v ? 'Concluído' : 'Pendente'}</span>;
@@ -268,8 +272,8 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
         {camposFiltro.map((c) => <Selecao key={c.chave} label={c.label} valor={filtros[c.chave]} aoMudar={(v) => filtrar(c.chave, v)}
           vazio="Todos" opcoes={c.tipo === 'ref' ? opcoesRegistro(c.origem, valoresFiltrados(c, listas, filtros))
             : c.chave === 'baixo' ? [{ id: 'true', nome: 'Somente estoque baixo' }] : opcoes(c.opcoes)} />)}
-        {temData && [['de', 'De'], ['ate', 'Até']].map(([chave, label]) => <label key={chave} className="campo"><span>{label}</span>
-          <input type="date" value={filtros[chave] || ''} onChange={(e) => filtrar(chave, e.target.value)} /></label>)}
+        {temData && [['de', 'De'], ['ate', 'Até']].map(([chave, label]) =>
+          <CampoData key={chave} label={label} valor={filtros[chave]} aoMudar={(v) => filtrar(chave, v)} />)}
         {temFiltros && <button className="botao simples" type="button" onClick={() => { setFiltros({}); setBusca(''); setPagina(0); }}>Limpar filtros</button>}
       </div>}
       <Falha mensagem={dados.erro || erroLista} />

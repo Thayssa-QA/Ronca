@@ -48,6 +48,8 @@ O campo `versao` retornado no JSON pode acompanhar uma alteração para detectar
 | `pagamentos`, `consumos`, `historico-status`, `auditoria` | Consulta dos registros gerados pelo sistema |
 | `movimentacoes`, `anexos` | Consulta e operações específicas descritas abaixo |
 
+O campo `ano` de veículos aceita um número inteiro ou uma string de quatro dígitos entre 1886 e 2200. A API retorna o ano como número.
+
 Os status de projeto são `NAO_INICIADA`, `EM_ANDAMENTO`, `PAUSADA`, `CONCLUIDA`, `CANCELADA`.
 
 Os status de peça são `AGUARDANDO_AVALIACAO`, `AGUARDANDO_COMPRA`, `PENDENTE_RESTAURACAO`, `EM_RESTAURACAO`, `NECESSITA_AJUSTES`, `AGUARDANDO_INSTALACAO`, `RESTAURADA`, `SUBSTITUIDA`, `FINALIZADA`.
