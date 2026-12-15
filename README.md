@@ -51,6 +51,10 @@ Envie o commit para a branch de produção configurada na Vercel e gere um novo 
 
 Para ativar os dados fictícios em um ambiente de demonstração, defina `RONCA_DEMO_PASSWORD` no arquivo local e execute `npm run db:demo` após as migrations. Entre com `demo@ronca.local` e a senha escolhida. A variável `RONCA_DEMO=true` na Vercel exibe o atalho de demonstração na tela de login.
 
+## Instalar o Ronca como aplicativo
+
+Abra o site publicado em HTTPS. No Chrome ou Edge, use a opção de instalação do navegador. No iPhone, abra o menu de compartilhamento do Safari, toque em **Adicionar à Tela de Início** e ative **Abrir como App da Web**, quando disponível. O Ronca abre em uma janela própria e usa a conexão com o servidor para acessar os registros. [Instalação pelo navegador](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable#installation_from_browser_ui) · [Instalação pelo Safari no iPhone](https://support.apple.com/pt-br/guide/iphone/iphea86e5236/ios)
+
 ## Importar itens de uma nota fiscal
 
 Em **Ferramentas**, **Peças** ou **Produtos e estoque**, selecione **Importar nota fiscal**. Escolha um XML de NF-e/NFC-e, um PDF ou uma imagem JPG, PNG ou WebP. O leitor também aceita comprovantes de pedido em PDF ou imagem com o preço dos itens. O limite é de 15 MB por arquivo e 10 páginas por PDF.
