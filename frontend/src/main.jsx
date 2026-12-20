@@ -1,31 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Bell, BookOpen, CalendarDays, CarFront, ChartNoAxesColumnIncreasing, ChevronRight, CircleDollarSign, ClipboardList,
+  BookOpen, CarFront, ChartNoAxesColumnIncreasing, ChevronRight, CircleDollarSign, ClipboardList,
   Gauge, Images, LogOut, Menu, Moon, Package, Settings, Sun, Truck, Wrench, X,
 } from 'lucide-react';
-import { dataBr, hoje, query, sessao } from './api.js';
+import { sessao } from './api.js';
 import { Dashboard } from './dashboard.jsx';
 import { Galeria } from './galeria.jsx';
 import { modelos } from './modelos.js';
 import { Planejamento } from './planejamento.jsx';
 import { Registros } from './registros.jsx';
+import { Restauracao } from './restauracao.jsx';
 import { Configuracoes, Entrar, Relatorios } from './telas.jsx';
-import { Abas, Cabecalho, Marca, useDados } from './ui.jsx';
+import { Abas, Cabecalho, Marca } from './ui.jsx';
 import './style.css';
 
-const menus = [
-  ['Oficina', [
-    ['dashboard', 'Dashboard', Gauge], ['projetos', 'Veículos e projetos', CarFront], ['pecas', 'Peças', Wrench],
-    ['atividades', 'Diário de restauração', BookOpen], ['planejamento', 'Planejamento', ClipboardList],
-  ]],
-  ['Gestão', [
-    ['produtos', 'Produtos e estoque', Package], ['ferramentas', 'Ferramentas', Wrench], ['despesas', 'Financeiro', CircleDollarSign],
-    ['fornecedores', 'Fornecedores', Truck],
-  ]],
-  ['Acompanhamento', [
-    ['galeria', 'Galeria', Images], ['relatorios', 'Relatórios', ChartNoAxesColumnIncreasing], ['configuracoes', 'Configurações', Settings],
-  ]],
+const menuPrincipal = [
+  ['inicio', 'Início', Gauge], ['pecas', 'Peças', CarFront], ['trabalhos', 'Antes e depois', Images],
+  ['ferramentas', 'Ferramentas', Wrench], ['produtos', 'Produtos', Package],
+];
+const menuAdicional = [
+  ['projetos', 'Meus carros', CarFront], ['galeria', 'Galeria', Images], ['atividades', 'Diário detalhado', BookOpen],
+  ['dashboard', 'Painel detalhado', Gauge], ['planejamento', 'Planejamento', ClipboardList],
+  ['despesas', 'Financeiro', CircleDollarSign], ['fornecedores', 'Fornecedores', Truck],
+  ['relatorios', 'Relatórios', ChartNoAxesColumnIncreasing], ['configuracoes', 'Configurações', Settings],
 ];
 
 const grupos = {
@@ -40,12 +38,12 @@ const grupos = {
 };
 
 const pais = Object.fromEntries(Object.entries(grupos).flatMap(([pai, itens]) => itens.map(([id]) => [id, pai])));
-const itensMenu = Object.fromEntries(menus.flatMap(([, itens]) => itens.map(([id, nome]) => [id, nome])));
-const semModelo = ['dashboard', 'planejamento', 'galeria', 'relatorios', 'configuracoes'];
+const itensMenu = Object.fromEntries([...menuPrincipal, ...menuAdicional].map(([id, nome]) => [id, nome]));
+const semModelo = ['inicio', 'trabalhos', 'dashboard', 'planejamento', 'galeria', 'relatorios', 'configuracoes'];
 
 function lerRota() {
   const [nome, filtros] = window.location.hash.slice(1).replace(/^\//, '').split('?');
-  const rota = semModelo.includes(nome) || Object.hasOwn(modelos, nome) ? nome : 'dashboard';
+  const rota = semModelo.includes(nome) || Object.hasOwn(modelos, nome) ? nome : 'inicio';
   return { rota, parametros: Object.fromEntries(new URLSearchParams(filtros)), chave: window.location.hash };
 }
 
@@ -57,12 +55,10 @@ function App() {
   const [menu, setMenu] = useState(false);
   const [revisao, setRevisao] = useState(0);
   const [mensagem, setMensagem] = useState('');
-  const [alertas, setAlertas] = useState(false);
-  const dadosAlertas = useDados(conta && alertas ? '/dashboard' : null, revisao);
 
   useEffect(() => {
     const mudou = () => {
-      setRota(lerRota()); setMenu(false); setAlertas(false);
+      setRota(lerRota()); setMenu(false);
       window.scrollTo(0, 0);
     };
     const expirado = () => { setExpirou(true); setConta(null); sessao.gravar(null); };
@@ -89,7 +85,6 @@ function App() {
   function sair() {
     sessao.gravar(null);
     setConta(null);
-    setAlertas(false);
     setMenu(false);
   }
 
@@ -99,19 +94,23 @@ function App() {
   const nomeSubpagina = grupos[pai]?.find(([id]) => id === pagina)?.[1];
   const props = { parametros: rota.parametros, revisao, atualizar: () => setRevisao((n) => n + 1), notificar: setMensagem };
   const iniciais = conta.usuario.nome.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
-  const dia = dataBr(hoje());
+  function itemMenu([id, nome, Icone]) {
+    return <a key={id} href={`#/${id}`} className={pai === id ? 'ativo' : ''} aria-current={pai === id ? 'page' : undefined}>
+      <Icone size={18} strokeWidth={1.85} /><span>{nome}</span></a>;
+  }
 
   return <div className="app">
     <a className="pular" href="#conteudo" onClick={(e) => { e.preventDefault(); document.getElementById('conteudo')?.focus(); }}>Ir para o conteúdo</a>
     {menu && <button className="menu-cortina" type="button" aria-label="Fechar menu" onClick={() => setMenu(false)} />}
     <aside className={`sidebar ${menu ? 'menu-aberto' : ''}`}>
-      <div className="sidebar-marca"><a href="#/dashboard" aria-label="Ronca Oficina, abrir dashboard"><Marca /></a>
+      <div className="sidebar-marca"><a href="#/inicio" aria-label="Ronca, abrir início"><Marca /></a>
         <button className="botao icone simples fechar-menu" type="button" aria-label="Fechar menu" onClick={() => setMenu(false)}><X size={20} /></button></div>
       <nav className="menu" aria-label="Menu principal">
-        {menus.map(([grupo, itens]) => <section key={grupo}><div className="menu-grupo">{grupo}</div>
-          {itens.map(([id, nome, Icone]) => <a key={id} href={`#/${id}`} className={pai === id ? 'ativo' : ''} aria-current={pai === id ? 'page' : undefined}>
-            <Icone size={17} strokeWidth={1.85} /><span>{nome}</span>{pai === id && <ChevronRight className="menu-indica" size={14} />}</a>)}
-        </section>)}
+        {menuPrincipal.map(itemMenu)}
+        <details className="menu-adicional" open={menuAdicional.some(([id]) => id === pai)}>
+          <summary>Mais opções <ChevronRight size={15} /></summary>
+          {menuAdicional.map(itemMenu)}
+        </details>
       </nav>
       <div className="sidebar-usuario">
         <a href="#/configuracoes" className="usuario" aria-label="Configurações da conta"><span className="avatar">{iniciais}</span>
@@ -122,27 +121,20 @@ function App() {
     <div className="area-principal">
       <header className="topbar">
         <div className="topbar-inicio"><button type="button" className="botao icone abrir-menu" aria-expanded={menu} aria-label="Abrir menu" onClick={() => setMenu(true)}><Menu size={21} /></button>
-          <span className="breadcrumb"><CarFront size={16} /><span>Oficina</span><ChevronRight size={14} /><strong>{nomePagina}</strong></span></div>
+          <span className="breadcrumb"><span>Minha restauração</span><ChevronRight size={14} /><strong>{nomePagina}</strong></span></div>
         <div className="topbar-fim">
-          <span className="data-topo"><CalendarDays size={16} />{dia}</span>
           <button className="botao icone topo-icone" type="button" aria-pressed={tema === 'claro'}
             aria-label={tema === 'escuro' ? 'Ativar modo claro' : 'Ativar modo escuro'} onClick={() => setTema(tema === 'escuro' ? 'claro' : 'escuro')}>
             {tema === 'escuro' ? <Sun size={18} /> : <Moon size={18} />}
           </button>
-          <button className="botao icone topo-icone" type="button" aria-expanded={alertas} aria-label="Alertas da oficina" onClick={() => setAlertas(!alertas)}><Bell size={18} /></button>
-          {alertas && <aside className="alertas cartao"><strong>Alertas da oficina</strong>
-            {dadosAlertas.carregando ? <p>Consultando alertas…</p> : dadosAlertas.erro ? <p>{dadosAlertas.erro}</p> : <>
-              <a href="#/produtos?baixo=true">{dadosAlertas.dados?.estoqueBaixo || 0} produtos com estoque baixo</a>
-              <a href="#/planejamento?visao=gantt">{dadosAlertas.dados?.resumo.atrasadas || 0} tarefas atrasadas</a>
-            </>}
-          </aside>}
         </div>
       </header>
       <main className="conteudo" id="conteudo" tabIndex={-1} key={rota.chave}>
         {pagina === 'dashboard' && <Dashboard {...props} />}
         {pagina === 'galeria' && <Galeria {...props} />}
         {pagina === 'relatorios' && <Relatorios {...props} />}
-        {!['dashboard', 'galeria', 'relatorios'].includes(pagina) && <>
+        {['inicio', 'trabalhos'].includes(pagina) && <Restauracao inicio={pagina === 'inicio'} {...props} />}
+        {!['dashboard', 'galeria', 'relatorios', 'inicio', 'trabalhos'].includes(pagina) && <>
           <Cabecalho titulo={pagina === pai ? nomePagina : nomeSubpagina || modelos[pagina]?.titulo}
             descricao={pagina === 'planejamento' ? 'Organize o trabalho da oficina, acompanhe dependências e controle prazos.'
               : pagina === 'configuracoes' ? 'Gerencie sua conta, os cadastros auxiliares e a auditoria.' : modelos[pagina]?.descricao} />
@@ -157,6 +149,7 @@ function App() {
         </>}
       </main>
     </div>
+    <nav className="menu-celular" aria-label="Acesso rápido">{menuPrincipal.map(itemMenu)}</nav>
     {mensagem && <output className="notificacao" role="status"><span>✓</span>{mensagem}</output>}
   </div>;
 }

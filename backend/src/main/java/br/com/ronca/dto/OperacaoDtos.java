@@ -13,6 +13,9 @@ public final class OperacaoDtos {
                           @Positive Long despesaId, @Positive Long atividadeId, LocalDate data,
                           @Size(max = 20000) String observacoes) {}
 
+    public record BaixaEstoque(@NotNull @Positive Long produtoId,
+                               @NotNull @Positive @Digits(integer = 12, fraction = 4) BigDecimal quantidade) {}
+
     public record Upload(@NotNull @Positive Long projetoId, @Positive Long pecaId, @Positive Long etapaId,
                          @Positive Long atividadeId, @Positive Long despesaId, LocalDate data,
                          @Pattern(regexp = "GERAL|ANTES|DURANTE|DEPOIS|DANO|DOCUMENTO|NOTA_FISCAL|MANUAL") String fase,

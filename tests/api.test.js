@@ -331,4 +331,98 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     assert.equal(porProjeto.gastosTotais, 32.13);
     assert.equal((await json(`dashboard?${filtro}`, { token: outro.token })).resumo.gastosTotais, 0);
   });
+
+  await t.test('registra uso fracionado no diário e baixa estoque apenas sob demanda', async () => {
+    assert.deepEqual((await json(`atividades/${atividade.id}`, { token })).produtosUtilizados, []);
+    const material = await cadastro('produtos', { nome: 'Diluente', categoriaId: categoriaProduto, unidade: '500 ML' });
+    const semEstoque = await cadastro('produtos', { nome: 'Primer', categoriaId: categoriaProduto, unidade: '1 L' });
+    await cadastro('movimentacoes', { tipo: 'ENTRADA', produtoId: material.id, quantidade: 2, valorUnitario: 12 });
+    const usos = [
+      { produtoId: material.id, quantidade: 0.375 },
+      { produtoId: semEstoque.id, quantidade: 0.25 },
+    ];
+    const registro = await cadastro('atividades', { descricao: 'Aplicação de produtos', projetoId: projeto.id, tipoServicoId,
+      data, inicio: '13:00', termino: '14:00', responsavel: 'Técnica', produtosUtilizados: usos });
+    const obterAtividade = () => json(`atividades/${registro.id}`, { token });
+    const saldo = async () => (await json(`produtos/${material.id}`, { token })).quantidadeDisponivel;
+    const baixa = (body, chave, status = 201, credencial = token) =>
+      json(`atividades/${registro.id}/baixa-estoque`, { method: 'POST', body, chave, token: credencial, rewrite: true }, status);
+
+    assert.deepEqual(registro.produtosUtilizados.map(({ produtoId, quantidade }) => ({ produtoId, quantidade })), usos);
+    assert.equal(Number(registro.produtosUtilizados[0].quantidadePendente), 0.375);
+    assert.equal(await saldo(), 2);
+    assert.equal((await json(`movimentacoes?atividadeId=${registro.id}`, { token })).total, 0);
+    assert.equal((await excluir('produtos', semEstoque.id)).status, 409);
+    await json(`produtos/${semEstoque.id}`, { method: 'DELETE', token }, 409);
+    await editar('atividades', registro.id, { produtosUtilizados: [usos[0], usos[0]] }, 400);
+    await editar('atividades', registro.id, { produtosUtilizados: [{ ...usos[0], quantidade: 0.00001 }] }, 400);
+    await baixa(usos[0], randomUUID(), 404, outro.token);
+    await baixa(usos[1], randomUUID(), 409);
+    await baixa({ ...usos[0], quantidade: 0.25 }, randomUUID(), 409);
+    assert.deepEqual((await editar('atividades', registro.id, { observacoes: 'Material em uso' })).produtosUtilizados,
+      registro.produtosUtilizados);
+
+    const chave = randomUUID();
+    const [movimento, repetido] = await Promise.all([baixa(usos[0], chave), baixa(usos[0], chave)]);
+    assert.equal(repetido.id, movimento.id);
+    assert.equal(movimento.data, data);
+    assert.equal(movimento.quantidade, 0.375);
+    assert.equal(await saldo(), 1.625);
+    await baixa(usos[0], randomUUID(), 409);
+    assert.equal((await obterAtividade()).produtosUtilizados[0].quantidadeBaixada, 0.375);
+
+    const atualizado = await editar('atividades', registro.id, { produtosUtilizados: [{ ...usos[0], quantidade: 0.5 }] });
+    assert.equal(Number(atualizado.produtosUtilizados[0].quantidadePendente), 0.125);
+    assert.equal(await saldo(), 1.625);
+    await baixa({ ...usos[0], quantidade: 0.125 }, randomUUID());
+    assert.equal(await saldo(), 1.5);
+
+    await json(`movimentacoes/${movimento.id}/estorno`, { method: 'POST', token });
+    assert.equal(Number((await obterAtividade()).produtosUtilizados[0].quantidadePendente), 0.375);
+    assert.equal((await baixa(usos[0], chave)).id, movimento.id);
+    assert.equal(await saldo(), 1.875);
+  });
+
+  await t.test('cadastra carro e inventário com poucos campos e registra o antes e depois', async () => {
+    const carro = await cadastro('projetos/novo-carro', { marca: 'Volkswagen', modelo: 'Fusca', ano: '1974' });
+    assert.equal(carro.nome, 'Volkswagen Fusca');
+    assert.equal((await json(`veiculos/${carro.veiculoId}`, { token })).ano, 1974);
+    const item = await cadastro('pecas', { projetoId: carro.id, nome: 'Para-lama', status: 'EM_RESTAURACAO' });
+    const ferramenta = await cadastro('ferramentas', { nome: 'Chave fixa', quantidade: 2 });
+    const produto = await cadastro('produtos', { nome: 'Lixa fina', unidade: 'Folha', estoqueInicial: 8 });
+    assert.ok(item.categoriaId && ferramenta.categoriaId && produto.categoriaId);
+    assert.equal(produto.quantidadeDisponivel, 8);
+    assert.equal((await json(`movimentacoes?produtoId=${produto.id}`, { token })).total, 1);
+
+    async function carregarFoto(fase) {
+      const envio = await cadastro('anexos/envios', { projetoId: carro.id, pecaId: item.id, fase,
+        nome: `${fase}.jpg`, tamanho: jpg.length, tipo: 'image/jpeg' });
+      const upload = await fetch(envio.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpg });
+      assert.equal(upload.status, 200);
+      return cadastro('anexos', { ticket: envio.ticket });
+    }
+    const antes = await carregarFoto('ANTES');
+    const depois = await carregarFoto('DEPOIS');
+    const inicio = { pecaId: item.id, antesId: antes.id, descricao: 'Lixar', chave: randomUUID() };
+    await json('trabalhos', { method: 'POST', body: { ...inicio, antesId: depois.id }, token }, 400);
+    await json('trabalhos', { method: 'POST', body: inicio, token: outro.token }, 404);
+    const [registro, repetido] = await Promise.all([cadastro('trabalhos', inicio), cadastro('trabalhos', inicio)]);
+    assert.equal(repetido.id, registro.id);
+    assert.equal(registro.finalizadoEm, null);
+    await json('trabalhos', { method: 'POST', body: { ...inicio, chave: randomUUID() }, token }, 409);
+    const abertos = await json(`trabalhos?emAndamento=true&pecaId=${item.id}`, { token });
+    assert.deepEqual(abertos.itens.map((x) => x.id), [registro.id]);
+    assert.equal((await json('trabalhos', { token: outro.token })).total, 0);
+    const fechar = (depoisId, credencial = token, status = 200) => json(`trabalhos/${registro.id}/finalizar`,
+      { method: 'POST', body: { depoisId }, token: credencial, rewrite: true }, status);
+    await fechar(depois.id, outro.token, 404);
+    await fechar(antes.id, token, 400);
+    const finalizado = await fechar(depois.id);
+    assert.equal(finalizado.antesId, antes.id);
+    assert.equal(finalizado.depoisId, depois.id);
+    assert.ok(Date.parse(finalizado.finalizadoEm) >= Date.parse(registro.iniciadoEm));
+    assert.deepEqual(await fechar(depois.id), finalizado);
+    assert.equal((await json('trabalhos?emAndamento=true', { token })).total, 0);
+    assert.deepEqual((await json('trabalhos?emAndamento=false', { token })).itens, [finalizado]);
+  });
 });

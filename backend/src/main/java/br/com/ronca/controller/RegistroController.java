@@ -1,6 +1,7 @@
 package br.com.ronca.controller;
 
 import br.com.ronca.dto.Recurso;
+import br.com.ronca.service.Estoque;
 import br.com.ronca.service.Registros;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,7 +17,12 @@ import org.springframework.web.bind.annotation.*;
 @SecurityRequirement(name = "jwt")
 public class RegistroController {
     private final Registros dados;
-    RegistroController(Registros dados) { this.dados = dados; }
+    private final Estoque estoque;
+
+    RegistroController(Registros dados, Estoque estoque) {
+        this.dados = dados;
+        this.estoque = estoque;
+    }
 
     @GetMapping("/recursos")
     List<Map<String, Object>> recursos() {
@@ -40,7 +46,14 @@ public class RegistroController {
 
     @PostMapping("/{recurso}") @ResponseStatus(HttpStatus.CREATED)
     ObjectNode incluir(@AuthenticationPrincipal Jwt jwt, @PathVariable String recurso, @RequestBody ObjectNode corpo) {
-        return dados.salvar(Recurso.daRota(recurso), ContaController.owner(jwt), null, corpo);
+        long owner = ContaController.owner(jwt);
+        if ("produtos".equals(recurso) && corpo.has("estoqueInicial")) return estoque.cadastrarProdutoComEstoque(owner, corpo);
+        return dados.salvar(Recurso.daRota(recurso), owner, null, corpo);
+    }
+
+    @PostMapping("/projetos/novo-carro") @ResponseStatus(HttpStatus.CREATED)
+    ObjectNode novoCarro(@AuthenticationPrincipal Jwt jwt, @RequestBody ObjectNode corpo) {
+        return dados.cadastrarCarro(ContaController.owner(jwt), corpo);
     }
 
     @PatchMapping("/{recurso}/{id}")

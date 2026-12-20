@@ -34,7 +34,7 @@ O campo `versao` retornado no JSON pode acompanhar uma alteração para detectar
 | `veiculos` | `marca`, `modelo`, `ano`, `placa`, `quilometragem`, `corOriginal`, `corPretendida`, `dataAquisicao`, `valorAquisicao` |
 | `projetos` | `nome`, `veiculoId`, `inicio`, `previsao`, `orcamento`, `valorHora`, `descricao`, `status` |
 | `pecas` | `nome`, `codigo`, `projetoId`, `categoriaId`, `marca`, `dataCompra`, `quantidadeCompra`, `valorCompra`, `localizacao`, `conservacao`, `problemas`, `servicos`, `prioridade`, `custoEstimado`, `custoRealizado`, `previsao`, `conclusao`, `status` |
-| `atividades` | `projetoId`, `tipoServicoId`, `data`, `inicio`, `termino`, `intervaloMinutos`, `descricao`, `pecaIds`, `ferramentaIds`, `responsavel`, `maoObraPropria`, `problemas`, `ajustes`, `observacoes` |
+| `atividades` | `projetoId`, `tipoServicoId`, `data`, `inicio`, `termino`, `intervaloMinutos`, `descricao`, `pecaIds`, `ferramentaIds`, `produtosUtilizados`, `responsavel`, `maoObraPropria`, `problemas`, `ajustes`, `observacoes` |
 | `etapas` | `nome`, `projetoId`, `pecaId`, `tipoServicoId`, `inicio`, `prazo`, `prioridade`, `status`, `peso`, `complexidade`, `minutosEstimados`, `minutosRealizados`, `dependenciaIds`, `descricao` |
 | `pendencias` | `nome`, `projetoId`, `etapaId`, `inicio`, `prazo`, `descricao`, `status`, `prioridade` |
 | `checklists` | `etapaId` ou `pendenciaId`, `descricao`, `concluido` |
@@ -64,6 +64,14 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 `DELETE /api/{recurso}/{id}/definitivo` exclui um cadastro editável da conta autenticada e registra a operação na auditoria. A exclusão de uma despesa remove também os pagamentos gerados por ela. A exclusão de um produto permite remover uma única entrada inicial de estoque sem vínculo. As remoções ocorrem na mesma transação. Outros registros que dependem do cadastro, como um projeto de um veículo ou uma entrada de estoque vinculada à despesa, resultam em `409`. A rota padrão `DELETE /api/{recurso}/{id}` arquiva o registro.
 
+## Cadastro rápido e trabalhos
+
+`POST /api/projetos/novo-carro` recebe `marca`, `modelo` e `ano` e cria o veículo e o projeto de restauração na mesma transação. Peças, ferramentas e produtos recebem a categoria **Sem categoria** quando a categoria é omitida no cadastro. A criação de um produto aceita `estoqueInicial` para registrar uma entrada na mesma transação.
+
+`POST /api/trabalhos` recebe `pecaId`, uma `chave` UUID, `descricao` opcional e `antesId` opcional. A foto deve ser um anexo da peça com a fase `ANTES`. Repetir a mesma operação com a mesma chave retorna o trabalho existente.
+
+`POST /api/trabalhos/{id}/finalizar` aceita `depoisId` opcional de uma foto da peça na fase `DEPOIS` e registra o horário de término. `GET /api/trabalhos` lista os trabalhos com os filtros `pecaId` e `emAndamento`, e retorna os horários em `iniciadoEm` e `finalizadoEm`. Os IDs das duas fotos dão acesso aos arquivos pelas rotas de anexos.
+
 ## Estoque
 
 `POST /api/movimentacoes` aceita `produtoId`, `tipo`, `quantidade`, `valorUnitario`, `despesaId`, `atividadeId`, `data` e `observacoes`. Para `ENTRADA`, informe o valor unitário e, quando aplicável, a despesa da compra. Para `SAIDA`, informe o produto e a quantidade. Para `CONSUMO`, informe a atividade. A data e o projeto do consumo vêm da atividade. Para repetir uma solicitação sem registrar outra movimentação, envie o mesmo cabeçalho `Idempotency-Key` com os mesmos dados. A chave deve ter de 16 a 64 caracteres alfanuméricos ou hífens.
@@ -79,6 +87,10 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 ```
 
 `POST /api/movimentacoes/{id}/estorno` reverte um consumo. A repetição retorna o estorno existente. O valor unitário médio ponderado do estoque é recalculado nas entradas, com arredondamento monetário de dois decimais.
+
+Em atividades, `produtosUtilizados` aceita até 100 objetos com `produtoId` e `quantidade` positiva em unidades de estoque, com até quatro casas decimais. Salvar a atividade mantém o saldo de estoque. As respostas incluem `quantidadeBaixada` e `quantidadePendente` por produto. A quantidade pendente é retornada como texto decimal.
+
+`POST /api/atividades/{id}/baixa-estoque` registra um consumo para o `produtoId` escolhido. Envie a `quantidade` pendente retornada pela atividade e o mesmo `Idempotency-Key` se precisar repetir a solicitação. A baixa só é feita se a quantidade pendente corresponder à solicitada e houver saldo suficiente. Se o consumo for estornado, a quantidade volta a ficar pendente na atividade.
 
 ## Importação de notas fiscais
 

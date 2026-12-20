@@ -5,7 +5,7 @@ import { nomeRegistro, rotulo } from './modelos.js';
 
 export function Marca() {
   return <span className="marca"><span className="marca-icone"><Gauge size={23} strokeWidth={2.3} /></span>
-    <span><strong>RONCA</strong><small>OFICINA</small></span></span>;
+    <span><strong>RONCA</strong><small>RESTAURAÇÃO</small></span></span>;
 }
 
 export function Falha({ mensagem }) {

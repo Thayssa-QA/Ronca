@@ -1,6 +1,8 @@
 package br.com.ronca.service;
 
 import br.com.ronca.RoncaApplication;
+import br.com.ronca.dto.OperacaoDtos;
+import br.com.ronca.dto.Recurso;
 import br.com.ronca.entity.*;
 import br.com.ronca.exception.RegraException;
 import br.com.ronca.repository.OficinaRepository;
@@ -24,12 +26,40 @@ public class Estoque {
     }
 
     @Transactional
+    public ObjectNode cadastrarProdutoComEstoque(long owner, ObjectNode corpo) {
+        ObjectNode valores = corpo.deepCopy();
+        String estoque = valores.remove("estoqueInicial").asText();
+        if (!estoque.matches("[0-9]+(\\.[0-9]+)?")) throw new RegraException("Estoque inicial inválido.");
+        BigDecimal quantidade = new BigDecimal(estoque).stripTrailingZeros();
+        if (quantidade.scale() > 4 || quantidade.precision() - quantidade.scale() > 12) {
+            throw new RegraException("Estoque inicial inválido.");
+        }
+        var produto = dados.salvar(Recurso.PRODUTOS, owner, null, valores);
+        if (quantidade.signum() == 0) return produto;
+        long id = produto.path("id").asLong();
+        var registro = repo.obter(Produto.class, owner, id);
+        movimentar(owner, new OperacaoDtos.Estoque(id, "ENTRADA", quantidade, BigDecimal.ZERO,
+            null, null, registro.dataCompra, null), null, false);
+        return dados.resposta(registro);
+    }
+
+    @Transactional
     public ObjectNode movimentar(long owner, br.com.ronca.dto.OperacaoDtos.Estoque pedido, String chave) {
+        return movimentar(owner, pedido, chave, false);
+    }
+
+    @Transactional
+    public ObjectNode baixarDaAtividade(long owner, long atividade, OperacaoDtos.BaixaEstoque pedido, String chave) {
+        return movimentar(owner, new OperacaoDtos.Estoque(pedido.produtoId(), "CONSUMO", pedido.quantidade(),
+            null, null, atividade, null, null), chave, true);
+    }
+
+    private ObjectNode movimentar(long owner, OperacaoDtos.Estoque pedido, String chave, boolean baixaDaAtividade) {
         repo.bloquearEscrita(owner);
         String hash = null;
         if (chave != null) {
             if (!chave.matches("[a-zA-Z0-9-]{16,64}")) throw new RegraException("Chave de operação inválida.");
-            hash = hashPedido(pedido);
+            hash = hashPedido(pedido, baixaDaAtividade);
             var existente = repo.porChave(owner, chave);
             if (existente.isPresent()) {
                 if (!hash.equals(existente.get().hashOperacao)) {
@@ -56,6 +86,10 @@ public class Estoque {
             case "CONSUMO" -> {
                 if (pedido.atividadeId() == null) throw new RegraException("Selecione a atividade do diário.");
                 Atividade atividade = repo.obter(Atividade.class, owner, pedido.atividadeId());
+                if (baixaDaAtividade && repo.produtosUtilizados(owner, atividade.id).stream().noneMatch(uso ->
+                    uso.produtoId() == p.id && m.quantidade.compareTo(new BigDecimal(uso.quantidadePendente())) == 0)) {
+                    throw RegraException.conflito("A quantidade pendente mudou. Reabra a atividade para conferir.");
+                }
                 m.data = atividade.data;
                 m.atividadeId = atividade.id;
                 retirar(p, m);
@@ -126,11 +160,12 @@ public class Estoque {
         p.quantidadeDisponivel = p.quantidadeDisponivel.subtract(m.quantidade);
     }
 
-    private static String hashPedido(br.com.ronca.dto.OperacaoDtos.Estoque pedido) {
+    private static String hashPedido(OperacaoDtos.Estoque pedido, boolean baixaDaAtividade) {
         String valor = pedido.valorUnitario() == null ? "" : pedido.valorUnitario().stripTrailingZeros().toPlainString();
         String conteudo = String.join("|", pedido.tipo(), pedido.produtoId().toString(),
             pedido.quantidade().stripTrailingZeros().toPlainString(), valor, Objects.toString(pedido.despesaId(), ""),
             Objects.toString(pedido.atividadeId(), ""), Objects.toString(pedido.data(), ""), Objects.toString(pedido.observacoes(), ""));
+        if (baixaDaAtividade) conteudo += "|baixa-estoque";
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(conteudo.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {

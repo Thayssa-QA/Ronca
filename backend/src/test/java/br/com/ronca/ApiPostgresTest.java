@@ -79,6 +79,47 @@ class ApiPostgresTest {
     }
 
     @Test
+    void cadastraInventarioERegistraInicioEFimDoTrabalho() throws Exception {
+        String token = cadastrar();
+        long projeto = criar(token, "projetos/novo-carro", map("marca", "Volkswagen", "modelo", "Fusca", "ano", "1974"));
+        long peca = criar(token, "pecas", map("nome", "Capô", "projetoId", projeto, "status", "EM_RESTAURACAO"));
+        long produto = criar(token, "produtos", map("nome", "Lixa", "unidade", "Folha", "estoqueInicial", 4));
+        mvc.perform(get("/api/produtos/{id}", produto).header("Authorization", token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.quantidadeDisponivel").value(4));
+
+        long trabalho = criar(token, "trabalhos", map("pecaId", peca, "chave", UUID.randomUUID(), "descricao", "Lixar"));
+        mvc.perform(get("/api/trabalhos").param("emAndamento", "true").param("pecaId", "" + peca).header("Authorization", token))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1));
+        postar(token, "trabalhos/" + trabalho + "/finalizar", map()).andExpect(status().isOk());
+        mvc.perform(get("/api/trabalhos").param("emAndamento", "false").header("Authorization", token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.itens[0].finalizadoEm").exists());
+    }
+
+    @Test
+    void baixaProdutoUtilizadoSomentePorSolicitacao() throws Exception {
+        Oficina o = oficina();
+        criar(o.token, "movimentacoes", map("produtoId", o.produto, "tipo", "ENTRADA", "quantidade", 2, "valorUnitario", 12));
+        var uso = map("produtoId", o.produto, "quantidade", "0.375");
+        long atividade = criar(o.token, "atividades", map("projetoId", o.projeto, "tipoServicoId", o.tipo,
+            "descricao", "Aplicação de primer", "data", hoje, "inicio", "08:00", "termino", "09:00", "responsavel", "Ana",
+            "produtosUtilizados", List.of(uso)));
+        mvc.perform(get("/api/produtos/{id}", o.produto).header("Authorization", o.token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.quantidadeDisponivel").value(2));
+
+        String rota = "atividades/" + atividade + "/baixa-estoque";
+        long movimento = criar(o.token, rota, uso);
+        postar(o.token, rota, uso).andExpect(status().isConflict());
+        mvc.perform(get("/api/atividades/{id}", atividade).header("Authorization", o.token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.produtosUtilizados[0].quantidadeBaixada").value(0.375));
+        mvc.perform(get("/api/produtos/{id}", o.produto).header("Authorization", o.token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.quantidadeDisponivel").value(1.625));
+
+        mvc.perform(post("/api/movimentacoes/{id}/estorno", movimento).header("Authorization", o.token)).andExpect(status().isOk());
+        mvc.perform(get("/api/produtos/{id}", o.produto).header("Authorization", o.token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.quantidadeDisponivel").value(2));
+    }
+
+    @Test
     void isolaProjetosEArquivosEntreContas() throws Exception {
         Oficina a = oficina();
         String b = cadastrar();

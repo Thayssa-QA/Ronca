@@ -7,6 +7,7 @@ import br.com.ronca.entity.Projeto;
 import br.com.ronca.exception.RegraException;
 import jakarta.persistence.*;
 import jakarta.persistence.criteria.*;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.*;
@@ -181,5 +182,39 @@ public class OficinaRepository {
         jdbc.update("delete from " + r.tabela + " where " + r.origem + " = ?", id);
         jdbc.batchUpdate("insert into " + r.tabela + " (" + r.origem + ", " + r.destino + ") values (?, ?)",
             destinos.stream().map(destino -> new Object[] {id, destino}).toList());
+    }
+
+    public record ProdutoUtilizado(long produtoId, BigDecimal quantidade) {}
+
+    public record SaldoProdutoUtilizado(long produtoId, BigDecimal quantidade, BigDecimal quantidadeBaixada,
+                                        String quantidadePendente) {}
+
+    public List<SaldoProdutoUtilizado> produtosUtilizados(long owner, long atividade) {
+        return jdbc.query("""
+            select produto_id, quantidade, quantidade_baixada, quantidade_pendente
+            from atividades_produtos_saldos where owner_id = ? and atividade_id = ? order by produto_id
+            """, (rs, linha) -> new SaldoProdutoUtilizado(rs.getLong(1), rs.getBigDecimal(2), rs.getBigDecimal(3),
+                rs.getBigDecimal(4).toPlainString()), owner, atividade);
+    }
+
+    public void substituirProdutosUtilizados(long owner, long atividade, List<ProdutoUtilizado> produtos) {
+        jdbc.update("delete from atividades_produtos where owner_id = ? and atividade_id = ?", owner, atividade);
+        jdbc.batchUpdate("insert into atividades_produtos (owner_id, atividade_id, produto_id, quantidade) values (?, ?, ?, ?)",
+            produtos.stream().map(p -> new Object[] {owner, atividade, p.produtoId(), p.quantidade()}).toList());
+    }
+
+    public boolean produtoVinculadoAAtividade(long owner, long produto) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists (
+                select 1 from atividades_produtos uso join atividades a on a.id = uso.atividade_id
+                where uso.owner_id = ? and uso.produto_id = ? and a.excluido_em is null
+            )
+            """, Boolean.class, owner, produto));
+    }
+
+    public boolean trabalhoEmAndamento(long owner, long peca) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            select exists (select 1 from trabalhos where owner_id = ? and peca_id = ? and finalizado_em is null)
+            """, Boolean.class, owner, peca));
     }
 }

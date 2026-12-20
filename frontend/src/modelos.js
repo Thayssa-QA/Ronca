@@ -48,8 +48,8 @@ const n = () => txt('nome', 'Nome', true);
 const titulo = () => txt('descricao', 'Descrição', true);
 const comum = (titulo, singular) => ({ titulo, singular, campos: [n(), desc()], colunas: ['nome', 'descricao'] });
 
-export const quantidadePorUnidade = campo('unidade', 'Quantidade por unidade', 'texto', {
-  requerido: true, placeholder: '1 Folha, 1 L ou 500 ML',
+export const quantidadePorUnidade = campo('unidade', 'Unidade de estoque', 'texto', {
+  requerido: true, placeholder: 'Unidade, 1 folha, 1 L ou 500 mL',
 });
 
 export const modelos = {
@@ -63,11 +63,12 @@ export const modelos = {
       txt('placa', 'Placa'), inteiro('quilometragem', 'Quilometragem'), txt('corOriginal', 'Cor original'), txt('corPretendida', 'Cor pretendida'),
       dia('dataAquisicao', 'Data de aquisição'), brl('valorAquisicao', 'Valor de aquisição')],
     colunas: ['marca', 'modelo', 'ano', 'placa', 'quilometragem', 'valorAquisicao'] },
-  pecas: { titulo: 'Peças', singular: 'peça', acao: 'Nova peça', descricao: 'Catálogo de peças por veículo, condição e estágio de restauração.',
-    campos: [n(), txt('codigo', 'Código'), projeto(), ref('categoriaId', 'Categoria', 'categorias-pecas', true), status(pecas), prio(),
+  pecas: { titulo: 'Peças', singular: 'peça', acao: 'Nova peça', descricao: 'Acompanhe o estado das suas peças e registre o trabalho em cada uma.',
+    campos: [n(), txt('codigo', 'Código'), projeto(), ref('categoriaId', 'Categoria', 'categorias-pecas', true),
+      opcao('status', 'Etapa da peça', pecas), prio(),
       txt('marca', 'Marca'), dia('dataCompra', 'Data da compra'),
       campo('quantidadeCompra', 'Quantidade comprada', 'quantidade', { min: 0.0001 }), campo('valorCompra', 'Valor unitário da compra', 'moeda'),
-      txt('localizacao', 'Localização no veículo'), txt('conservacao', 'Estado de conservação'), brl('custoEstimado', 'Custo estimado'),
+      txt('localizacao', 'Localização no veículo'), txt('conservacao', 'Condição da peça'), brl('custoEstimado', 'Custo estimado'),
       brl('custoRealizado', 'Custo realizado informado'), prev(), dia('conclusao', 'Data de conclusão'),
       area('problemas', 'Problemas encontrados'), area('servicos', 'Serviços necessários')],
     colunas: ['nome', 'codigo', 'projetoId', 'categoriaId', 'status', 'prioridade', 'previsao'], filtros: ['projetoId', 'categoriaId', 'status', 'prioridade'] },
@@ -77,6 +78,7 @@ export const modelos = {
       hr('termino', 'Horário de término', '12:00'), inteiro('intervaloMinutos', 'Intervalo em minutos', 0, { max: 1439 }), txt('responsavel', 'Responsável', true),
       campo('maoObraPropria', 'Incluir mão de obra própria estimada', 'booleano', { inicial: true }),
       multi('pecaIds', 'Peças trabalhadas', 'pecas'), multi('ferramentaIds', 'Ferramentas utilizadas', 'ferramentas'),
+      campo('produtosUtilizados', 'Produtos utilizados', 'produtosUtilizados', { origem: 'produtos', inicial: [] }),
       area('problemas', 'Problemas encontrados'), area('ajustes', 'Ajustes pendentes'), obs()],
     extras: [campo('minutosEfetivos', 'Tempo efetivo', 'duracao')], colunas: ['data', 'descricao', 'projetoId', 'tipoServicoId', 'minutosEfetivos', 'responsavel'],
     filtros: ['projetoId', 'tipoServicoId', 'pecaId', 'ferramentaId'] },
@@ -92,8 +94,8 @@ export const modelos = {
     campos: [titulo(), ref('etapaId', 'Etapa', 'etapas', false, true), ref('pendenciaId', 'Pendência', 'pendencias', false, true),
       campo('concluido', 'Item concluído', 'booleano', { inicial: false })],
     colunas: ['descricao', 'etapaId', 'pendenciaId', 'concluido'], filtros: ['etapaId', 'pendenciaId'] },
-  produtos: { titulo: 'Produtos e estoque', singular: 'produto', acao: 'Novo produto', descricao: 'Controle materiais, saldos e limites de reposição.',
-    campos: [n(), txt('marca', 'Marca'), ref('categoriaId', 'Categoria', 'categorias-produtos', true), quantidadePorUnidade,
+  produtos: { titulo: 'Produtos', singular: 'produto', acao: 'Novo produto', descricao: 'Veja o que você tem e atualize o estoque quando precisar.',
+    campos: [n(), txt('marca', 'Marca'), ref('categoriaId', 'Categoria', 'categorias-produtos', true), { ...quantidadePorUnidade, inicial: 'Unidade' },
       fornecedor(), dia('dataCompra', 'Última compra'), dia('validade', 'Validade'), qtd('estoqueMinimo', 'Estoque mínimo'), obs()],
     extras: [campo('quantidadeAdquirida', 'Quantidade adquirida', 'quantidade'), campo('quantidadeDisponivel', 'Saldo disponível', 'quantidade'),
       campo('valorUnitario', 'Custo médio unitário', 'moeda'), campo('estoqueBaixo', 'Estoque baixo', 'alerta')],
@@ -107,7 +109,7 @@ export const modelos = {
       { ...dia('data', 'Data da movimentação', true), exceto: 'CONSUMO' }, obs()],
     colunas: ['data', 'produtoId', 'tipo', 'quantidade', 'valorUnitario', 'atividadeId'], filtros: ['produtoId', 'tipo', 'atividadeId', 'despesaId'],
     imutavel: true, especial: true },
-  ferramentas: { titulo: 'Ferramentas', singular: 'ferramenta', acao: 'Nova ferramenta', descricao: 'Gerencie equipamentos próprios, alugados e emprestados.',
+  ferramentas: { titulo: 'Ferramentas', singular: 'ferramenta', acao: 'Nova ferramenta', descricao: 'Encontre suas ferramentas e saiba onde estão guardadas.',
     campos: [n(), txt('marca', 'Marca'), txt('modelo', 'Modelo'), ref('categoriaId', 'Categoria', 'categorias-ferramentas', true),
       opcao('propriedade', 'Propriedade', ['PROPRIA', 'ALUGADA', 'EMPRESTADA']), brl('valorAquisicao', 'Valor unitário'), dia('dataAquisicao', 'Data de aquisição'),
       txt('conservacao', 'Estado de conservação'), inteiro('quantidade', 'Quantidade', 1), txt('localizacao', 'Local de armazenamento'),

@@ -19,6 +19,11 @@ function objeto(propriedades) { return { type: 'object', properties: propriedade
 
 const texto = { type: 'string' };
 const decimalNota = { oneOf: [formato.moeda, texto] };
+const quantidadeUtilizada = { oneOf: [formato.quantidade, texto] };
+const produtoUtilizado = {
+  ...objeto({ produtoId: formato.id, quantidade: quantidadeUtilizada }),
+  required: ['produtoId', 'quantidade'],
+};
 const itemNota = {
   ...objeto({
     tipo: { type: 'string', enum: ['ferramentas', 'pecas', 'produtos'] },
@@ -35,6 +40,22 @@ export function openapi() {
     '/api/auth/me': { get: { summary: 'Consultar conta', security: seg, responses: { 200: resposta('Sucesso') } },
       patch: rotaEscrita('Editar conta', objeto({ nome: { type: 'string' }, senhaAtual: { type: 'string' }, novaSenha: { type: 'string' } }), 200) },
     '/api/dashboard': { get: { summary: 'Indicadores das restaurações', security: seg, responses: { 200: resposta('Sucesso') } } },
+    '/api/projetos/novo-carro': { post: rotaEscrita('Cadastrar carro com seu projeto de restauração', {
+      ...objeto({ marca: texto, modelo: texto, ano: formato.ano }), required: ['marca', 'modelo', 'ano'],
+    }) },
+    '/api/trabalhos': {
+      get: { summary: 'Listar trabalhos da restauração', security: seg,
+        parameters: ['pecaId', 'emAndamento', 'pagina', 'tamanho'].map((name) => ({ in: 'query', name,
+          schema: name === 'emAndamento' ? formato.booleano : formato.inteiro })), responses: { 200: resposta('Página de trabalhos') } },
+      post: rotaEscrita('Iniciar trabalho em uma peça', {
+        ...objeto({ pecaId: formato.id, antesId: formato.id, descricao: texto, chave: { type: 'string', format: 'uuid' } }),
+        required: ['pecaId', 'chave'],
+      }),
+    },
+    '/api/trabalhos/{id}/finalizar': {
+      parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }],
+      post: rotaEscrita('Finalizar trabalho em uma peça', objeto({ depoisId: formato.id }), 200),
+    },
     '/api/anexos/envios': { post: rotaEscrita('Obter um endereço assinado para envio de anexo', objeto({
       projetoId: formato.id, pecaId: formato.id, etapaId: formato.id, atividadeId: formato.id, despesaId: formato.id,
       nome: { type: 'string' }, fase: { type: 'string' }, data: formato.data, tipo: { type: 'string' }, tamanho: formato.id,
@@ -43,6 +64,11 @@ export function openapi() {
       parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }], responses: { 302: resposta('Redirecionamento assinado') } } },
     '/api/movimentacoes/{id}/estorno': { post: { summary: 'Estornar consumo', security: seg,
       parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }], responses: { 200: resposta('Sucesso') } } },
+    '/api/atividades/{id}/baixa-estoque': { post: {
+      ...rotaEscrita('Baixar a quantidade pendente de um produto utilizado', produtoUtilizado),
+      parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id },
+        { in: 'header', name: 'Idempotency-Key', schema: texto }],
+    } },
     '/api/importacoes/notas': { post: {
       ...rotaEscrita('Cadastrar itens revisados de uma nota fiscal', {
         ...objeto({ itens: { type: 'array', minItems: 1, maxItems: 50, items: itemNota } }), required: ['itens'],
@@ -71,8 +97,10 @@ export function openapi() {
       props[chave] = formato[info.tipo] || { type: 'string', ...(info.opcoes ? { enum: info.opcoes.split(' ') } : {}) };
     }
     for (const [chave, rel] of Object.entries(relacoes)) if (rel.recurso === nome) props[chave] = { type: 'array', items: formato.id };
+    if (nome === 'atividades') props.produtosUtilizados = { type: 'array', maxItems: 100, items: produtoUtilizado };
     if (!r.somenteLeitura) {
-      partes['/api/' + nome].post = rotaEscrita('Criar registro', objeto(props));
+      partes['/api/' + nome].post = rotaEscrita('Criar registro',
+        objeto(nome === 'produtos' ? { ...props, estoqueInicial: formato.quantidade } : props));
       detalhes.patch = rotaEscrita('Editar registro', objeto({ ...props, versao: formato.inteiro }), 200);
       partes['/api/' + nome + '/{id}/definitivo'] = { parameters: detalhes.parameters,
         delete: { summary: 'Excluir cadastro definitivamente', security: seg, responses: {

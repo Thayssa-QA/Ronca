@@ -1,16 +1,28 @@
 import { createHash } from 'node:crypto';
 import { banco, paraJson, tabela } from './banco.js';
-import { auditar, atualizar, bloquear, dto, inserir, obter, porVinculo, validarDecimal } from './registros.js';
+import { auditar, atualizar, bloquear, dto, inserir, obter, porVinculo, salvarEmTransacao, validarDecimal } from './registros.js';
 import { conflito, dataValida, decimal, dinheiro, hoje, id, invalido } from './regras.js';
 
-export async function movimentar(owner, pedido, chave = null) {
+export async function cadastrarProdutoComEstoque(owner, { estoqueInicial, ...dados }) {
+  const quantidade = validarDecimal('estoque inicial', estoqueInicial, 4);
   return banco().begin(async (tx) => {
     await bloquear(tx, owner);
-    return movimentarEmTransacao(tx, owner, pedido, chave);
+    const produto = await salvarEmTransacao(tx, 'produtos', owner, null, dados);
+    if (quantidade.isZero()) return produto;
+    await movimentarEmTransacao(tx, owner, { tipo: 'ENTRADA', produtoId: produto.id, quantidade: quantidade.toFixed(4),
+      valorUnitario: 0, data: produto.dataCompra });
+    return dto('produtos', await obter(tx, 'produtos', owner, produto.id));
   });
 }
 
-export async function movimentarEmTransacao(tx, owner, pedido, chave = null) {
+export async function movimentar(owner, pedido, chave = null, baixaDaAtividade = false) {
+  return banco().begin(async (tx) => {
+    await bloquear(tx, owner);
+    return movimentarEmTransacao(tx, owner, pedido, chave, baixaDaAtividade);
+  });
+}
+
+export async function movimentarEmTransacao(tx, owner, pedido, chave = null, baixaDaAtividade = false) {
   const tipo = pedido.tipo;
   if (!['ENTRADA', 'SAIDA', 'CONSUMO'].includes(tipo)) invalido('Tipo de movimento inválido.');
   const produtoId = id(pedido.produtoId, 'Produto');
@@ -25,9 +37,9 @@ export async function movimentarEmTransacao(tx, owner, pedido, chave = null) {
   if (despesaId && tipo !== 'ENTRADA') invalido('Vincule uma despesa somente à entrada de estoque.');
   if (atividadeId && tipo !== 'CONSUMO') invalido('Vincule a atividade pelo tipo Consumo.');
 
-  const hash = chave ? createHash('sha256').update(
-    [tipo, produtoId, quantidade.toString(), custo?.toString(), despesaId, atividadeId, dia, pedido.observacoes].join('|')
-  ).digest('hex') : null;
+  const dadosOperacao = [tipo, produtoId, quantidade.toString(), custo?.toString(), despesaId, atividadeId, dia, pedido.observacoes];
+  if (baixaDaAtividade) dadosOperacao.push('baixa-estoque');
+  const hash = chave ? createHash('sha256').update(dadosOperacao.join('|')).digest('hex') : null;
   if (chave) {
     const [anterior] = await tx`SELECT * FROM ${tabela(tx, 'movimentacoes_estoque')} WHERE owner_id = ${owner} AND chave_operacao = ${chave}`;
     if (anterior) {
@@ -65,6 +77,13 @@ export async function movimentarEmTransacao(tx, owner, pedido, chave = null) {
     if (tipo === 'CONSUMO') {
       if (!atividadeId) invalido('Selecione a atividade do diário.');
       const atividade = await obter(tx, 'atividades', owner, atividadeId);
+      if (baixaDaAtividade) {
+        const [uso] = await tx`SELECT quantidade_pendente FROM ${tabela(tx, 'atividades_produtos_saldos')}
+          WHERE owner_id = ${owner} AND atividade_id = ${atividadeId} AND produto_id = ${produtoId}`;
+        if (!uso || !quantidade.equals(uso.quantidade_pendente)) {
+          conflito('A quantidade pendente mudou. Reabra a atividade para conferir.');
+        }
+      }
       novo.data = atividade.data;
     }
   }

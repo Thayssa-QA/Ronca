@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, FileText, Image, ImagePlus, Images, Trash2 } from 'lucide-react';
 import { api, baixar, dataBr, hoje, query } from './api.js';
 import { CampoData } from './campo-data.jsx';
+import { enviarAnexo, tiposFoto } from './envio-anexo.js';
 import { fases, rotulo } from './modelos.js';
 import { Cabecalho, Carregando, Dialogo, Etiqueta, Falha, Paginas, Selecao, Vazio, opcoes, opcoesRegistro, useArquivo, useDados, useListas } from './ui.jsx';
 
@@ -25,6 +26,7 @@ export function Galeria({ parametros, revisao, atualizar, notificar }) {
   const [enviar, setEnviar] = useState(false);
   const [aberto, setAberto] = useState(null);
   const [comparar, setComparar] = useState(false);
+  const pecaFixa = Boolean(parametros.pecaId && parametros.projetoId);
   const { listas, erro: erroListas } = useListas(Object.values(origem).map(([rota]) => rota), revisao);
   const { dados, erro, carregando } = useDados('/anexos' + query({ ...filtros, pagina, tamanho: 12 }), revisao);
 
@@ -40,24 +42,29 @@ export function Galeria({ parametros, revisao, atualizar, notificar }) {
   }
 
   return <>
-    <Cabecalho titulo="Galeria de evolução" descricao="Acompanhe os registros fotográficos e os documentos das restaurações.">
+    <Cabecalho titulo={pecaFixa ? `Fotos de ${listas.pecas?.find((p) => String(p.id) === parametros.pecaId)?.nome || 'uma peça'}` : 'Galeria'}>
       <button type="button" className="botao" onClick={() => setComparar(true)}><Images size={18} />Comparar fotos</button>
-      <button type="button" className="botao primario" onClick={() => setEnviar(true)}><ImagePlus size={18} />Adicionar anexo</button>
+      <button type="button" className="botao primario" onClick={() => setEnviar(true)}><ImagePlus size={18} />{pecaFixa ? 'Adicionar foto' : 'Adicionar anexo'}</button>
     </Cabecalho>
-    <div className="filtros-painel filtros-linha">
-      {['veiculoId', 'projetoId', 'pecaId', 'etapaId'].map((c) => <SelecionarVinculo key={c} campo={c} valor={filtros[c]} valores={filtros} listas={listas}
+    <details className="mais-campos filtros-galeria"><summary>Filtros</summary><div className="filtros-painel filtros-linha">
+      {!pecaFixa && ['veiculoId', 'projetoId', 'pecaId', 'etapaId'].map((c) => <SelecionarVinculo key={c} campo={c} valor={filtros[c]} valores={filtros} listas={listas}
         aoMudar={(v) => filtrar(c, v)} />)}
       <Selecao label="Fase" valor={filtros.fase} aoMudar={(v) => filtrar('fase', v)} vazio="Todas" opcoes={opcoes(fases)} />
       {[['de', 'De'], ['ate', 'Até']].map(([c, label]) =>
         <CampoData key={c} label={label} valor={filtros[c]} aoMudar={(v) => filtrar(c, v)} />)}
-      {Object.values(filtros).some(Boolean) && <button className="botao simples" type="button" onClick={() => { setFiltros({}); setPagina(0); }}>Limpar filtros</button>}
-    </div>
+      {Object.keys(filtros).some((c) => filtros[c] && (!pecaFixa || !['projetoId', 'pecaId'].includes(c))) &&
+        <button className="botao simples" type="button" onClick={() => {
+          setFiltros(pecaFixa ? { projetoId: parametros.projetoId, pecaId: parametros.pecaId } : {}); setPagina(0);
+        }}>Limpar filtros</button>}
+    </div></details>
     <Falha mensagem={erro || erroListas} />
     {carregando ? <Carregando /> : dados?.itens.length ? <>
       <div className="grade-galeria">{dados.itens.map((anexo) => <AnexoCard key={anexo.id} anexo={anexo} listas={listas} aoAbrir={() => setAberto(anexo)} />)}</div>
       <Paginas pagina={pagina} tamanho={12} total={dados.total} aoMudar={setPagina} />
     </> : !erro && <Vazio icone={Image} titulo="Nenhum anexo encontrado" detalhe="Adicione fotos, comprovantes ou manuais vinculados a um projeto." />}
-    {enviar && <Upload listas={listas} erroListas={erroListas} iniciais={filtros} aoFechar={() => setEnviar(false)} aoSalvar={() => {
+    {enviar && <Upload key={String(pecaFixa)} listas={listas} erroListas={erroListas}
+      somenteFoto={pecaFixa} iniciais={pecaFixa ? { ...filtros, projetoId: parametros.projetoId, pecaId: parametros.pecaId } : filtros}
+      aoFechar={() => setEnviar(false)} aoSalvar={() => {
       setEnviar(false); atualizar(); setPagina(0); notificar('Anexo enviado.');
     }} />}
     {aberto && <AbrirAnexo anexo={aberto} aoFechar={() => setAberto(null)} aoExcluir={() => {
@@ -80,13 +87,7 @@ function AnexoCard({ anexo, listas, aoAbrir }) {
   </button>;
 }
 
-function tipoPelaExtensao(nome) {
-  const ext = nome.split('.').at(-1).toLowerCase();
-  return { pdf: 'application/pdf', jpeg: 'image/jpeg', jpg: 'image/jpeg', png: 'image/png',
-    gif: 'image/gif', webp: 'image/webp' }[ext] || 'application/octet-stream';
-}
-
-function Upload({ listas, erroListas, iniciais, aoFechar, aoSalvar }) {
+function Upload({ listas, erroListas, iniciais, somenteFoto, aoFechar, aoSalvar }) {
   const [arquivo, setArquivo] = useState(null);
   const envioAtual = useRef(null);
   const [valores, setValores] = useState(() => ({ data: hoje(), ...iniciais, fase: iniciais.fase || 'GERAL' }));
@@ -108,54 +109,27 @@ function Upload({ listas, erroListas, iniciais, aoFechar, aoSalvar }) {
     try {
       const dados = { nome: valores.nome || null, data: valores.data, fase: valores.fase };
       Object.keys(origem).filter((c) => c !== 'veiculoId').forEach((c) => { if (valores[c]) dados[c] = Number(valores[c]); });
-      const { armazenamento } = await api('/auth/configuracao');
-      if (armazenamento === 'supabase') {
-        const tipo = arquivo.type || tipoPelaExtensao(arquivo.name);
-        const metadados = { ...dados, nome: dados.nome || arquivo.name, tamanho: arquivo.size, tipo };
-        const descricao = JSON.stringify(metadados);
-        if (envioAtual.current?.arquivo !== arquivo || envioAtual.current?.descricao !== descricao) {
-          const autorizacao = await api('/anexos/envios', { method: 'POST', body: metadados });
-          envioAtual.current = { ...autorizacao, arquivo, descricao, enviado: false };
-        }
-        const envio = envioAtual.current;
-        if (!envio.enviado) {
-          const resposta = await fetch(envio.url, {
-            method: 'PUT', body: arquivo, headers: { 'Content-Type': tipo, 'x-upsert': 'false' },
-          });
-          const erroEnvio = resposta.ok ? null : await resposta.json().catch(() => ({}));
-          const existe = /already exists|duplicate/i.test(erroEnvio?.message || erroEnvio?.error || '');
-          if (!resposta.ok && !existe) {
-            envioAtual.current = null;
-            throw new Error('O armazenamento não recebeu o arquivo. Verifique o formato e tente novamente.');
-          }
-          envio.enviado = true;
-        }
-        await api('/anexos', { method: 'POST', body: { ticket: envio.ticket } });
-      } else {
-        const body = new FormData();
-        body.append('dados', new Blob([JSON.stringify(dados)], { type: 'application/json' }));
-        body.append('arquivo', arquivo);
-        await api('/anexos', { method: 'POST', body });
-      }
+      await enviarAnexo(arquivo, dados, envioAtual);
       aoSalvar();
     } catch (e) { setErro(e.message); }
     finally { setEnviando(false); }
   }
-  return <Dialogo titulo="Adicionar anexo" texto="Fotos JPEG, PNG, WebP ou GIF e documentos PDF, com até 20 MB." aoFechar={aoFechar} largo>
+  return <Dialogo titulo={somenteFoto ? 'Adicionar foto' : 'Adicionar anexo'}
+    aoFechar={() => { if (!enviando) aoFechar(); }} largo>
     <form className="formulario" onSubmit={salvar}>
       <Falha mensagem={erro || erroListas} />
       <div className="grade-formulario">
         <label className="campo campo-largo upload-campo"><span>Arquivo</span><input type="file" required
-          accept="image/jpeg,image/png,image/webp,image/gif,application/pdf" onChange={(e) => setArquivo(e.target.files[0] || null)} /></label>
-        <label className="campo"><span>Nome de exibição</span><input type="text" placeholder={arquivo?.name || 'Opcional'} maxLength={255}
-          value={valores.nome || ''} onChange={(e) => mudar('nome', e.target.value)} /></label>
-        <Selecao label="Fase" valor={valores.fase} aoMudar={(v) => mudar('fase', v)} opcoes={opcoes(fases)} />
-        {Object.keys(origem).filter((c) => c !== 'veiculoId').map((c) => <SelecionarVinculo key={c} campo={c} valor={valores[c]} valores={valores} listas={listas}
+          accept={somenteFoto ? tiposFoto : `${tiposFoto},application/pdf`} onChange={(e) => setArquivo(e.target.files[0] || null)} /></label>
+        {!somenteFoto && <label className="campo"><span>Nome de exibição</span><input type="text" placeholder={arquivo?.name || 'Opcional'} maxLength={255}
+          value={valores.nome || ''} onChange={(e) => mudar('nome', e.target.value)} /></label>}
+        <Selecao label="Fase" valor={valores.fase} aoMudar={(v) => mudar('fase', v)} opcoes={opcoes(somenteFoto ? ['GERAL', 'ANTES', 'DURANTE', 'DEPOIS'] : fases)} />
+        {!somenteFoto && Object.keys(origem).filter((c) => c !== 'veiculoId').map((c) => <SelecionarVinculo key={c} campo={c} valor={valores[c]} valores={valores} listas={listas}
           requerido={c === 'projetoId'} aoMudar={(v) => mudar(c, v)} />)}
-        <CampoData label="Data" valor={valores.data} aoMudar={(v) => mudar('data', v)} requerido />
+        {!somenteFoto && <CampoData label="Data" valor={valores.data} aoMudar={(v) => mudar('data', v)} requerido />}
       </div>
-      <div className="rodape-formulario"><button className="botao" type="button" onClick={aoFechar}>Cancelar</button>
-        <button className="botao primario" type="submit" disabled={enviando || Boolean(erroListas)}>{enviando ? 'Enviando…' : 'Enviar anexo'}</button></div>
+      <div className="rodape-formulario"><button className="botao" type="button" disabled={enviando} onClick={aoFechar}>Cancelar</button>
+        <button className="botao primario" type="submit" disabled={enviando || Boolean(erroListas)}>{enviando ? 'Enviando…' : 'Salvar'}</button></div>
     </form>
   </Dialogo>;
 }

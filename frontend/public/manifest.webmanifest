@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Ronca Oficina",
+  "name": "Ronca Restauração",
   "short_name": "Ronca",
-  "description": "Gestão de projetos de restauração automotiva.",
+  "description": "Acompanhe sua restauração automotiva, peça por peça.",
   "lang": "pt-BR",
   "start_url": "/",
   "scope": "/",

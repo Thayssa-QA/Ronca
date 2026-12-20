@@ -5,11 +5,13 @@ import br.com.ronca.dto.Recurso;
 import br.com.ronca.entity.*;
 import br.com.ronca.exception.RegraException;
 import br.com.ronca.repository.OficinaRepository;
+import br.com.ronca.repository.OficinaRepository.ProdutoUtilizado;
 import br.com.ronca.repository.OficinaRepository.Relacao;
 import com.fasterxml.jackson.databind.*;
 import com.fasterxml.jackson.databind.node.*;
 import jakarta.validation.Validator;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import org.slf4j.*;
@@ -46,6 +48,13 @@ public class Registros {
     }
 
     @Transactional
+    public ObjectNode cadastrarCarro(long owner, ObjectNode corpo) {
+        var veiculo = salvar(Recurso.VEICULOS, owner, null, corpo);
+        return salvar(Recurso.PROJETOS, owner, null, json.createObjectNode().put("veiculoId", veiculo.path("id").asLong())
+            .put("nome", veiculo.path("marca").asText() + " " + veiculo.path("modelo").asText()));
+    }
+
+    @Transactional
     public ObjectNode salvar(Recurso r, long owner, Long id, ObjectNode corpo) {
         if (r.administradoPeloSistema()) throw new RegraException("Use a operação específica deste recurso.");
         repo.bloquearEscrita(owner);
@@ -57,9 +66,24 @@ public class Registros {
         }
         ObjectNode dados = corpo.deepCopy();
         CONTROLE.forEach(dados::remove);
+        Recurso catalogo = switch (r) {
+            case PECAS -> Recurso.CAT_PECAS;
+            case PRODUTOS -> Recurso.CAT_PRODUTOS;
+            case FERRAMENTAS -> Recurso.CAT_FERRAMENTAS;
+            default -> null;
+        };
+        if (existente == null && catalogo != null && !dados.hasNonNull("categoriaId")) {
+            long categoria = repo.todos(catalogo.tipo, owner).stream()
+                .filter(item -> "Sem categoria".equalsIgnoreCase(resposta(item).path("nome").asText()))
+                .map(item -> item.id).findFirst().orElseGet(() ->
+                    salvar(catalogo, owner, null, json.createObjectNode().put("nome", "Sem categoria")).path("id").asLong());
+            dados.put("categoriaId", categoria);
+        }
         List<Long> pecas = links(dados, antes, "pecaIds", r == Recurso.ATIVIDADES);
         List<Long> ferramentas = links(dados, antes, "ferramentaIds", r == Recurso.ATIVIDADES);
         List<Long> deps = links(dados, antes, "dependenciaIds", r == Recurso.ETAPAS);
+        List<ProdutoUtilizado> produtos = r == Recurso.ATIVIDADES && dados.has("produtosUtilizados")
+            ? lerProdutosUtilizados(owner, dados.remove("produtosUtilizados")) : null;
         Registro registro = converter(r, existente, dados);
         registro.ownerId = owner;
         validar(registro);
@@ -74,6 +98,7 @@ public class Registros {
             case Atividade a -> {
                 repo.substituir(Relacao.PECAS, a.id, pecas);
                 repo.substituir(Relacao.FERRAMENTAS, a.id, ferramentas);
+                if (produtos != null) repo.substituirProdutosUtilizados(owner, a.id, produtos);
             }
             case Etapa e -> repo.substituir(Relacao.DEPENDENCIAS, e.id, deps);
             case Despesa d -> sincronizarPagamento(d);
@@ -111,6 +136,12 @@ public class Registros {
         if (inversa != null && !repo.inversa(inversa, id).isEmpty()) {
             throw RegraException.conflito("O registro está vinculado a uma atividade ou etapa ativa.");
         }
+        if (r == Recurso.PRODUTOS && repo.produtoVinculadoAAtividade(owner, id)) {
+            throw RegraException.conflito("O produto está vinculado a uma atividade ativa.");
+        }
+        if (r == Recurso.PECAS && repo.trabalhoEmAndamento(owner, id)) {
+            throw RegraException.conflito("Finalize o trabalho em andamento antes de arquivar a peça.");
+        }
         if (registro instanceof Despesa) {
             repo.porVinculo(Pagamento.class, owner, "despesaId", id).forEach(p -> p.excluidoEm = Instant.now());
         }
@@ -140,6 +171,26 @@ public class Registros {
             ids.add(id.asLong());
         }
         return List.copyOf(ids);
+    }
+
+    private List<ProdutoUtilizado> lerProdutosUtilizados(long owner, JsonNode itens) {
+        if (!itens.isArray() || itens.size() > 100) throw new RegraException("Informe até 100 produtos utilizados.");
+        var produtos = new ArrayList<ProdutoUtilizado>();
+        var ids = new HashSet<Long>();
+        for (JsonNode item : itens) {
+            JsonNode id = item.path("produtoId");
+            if (!id.isIntegralNumber() || !id.canConvertToLong() || id.asLong() < 1) throw new RegraException("Produto inválido.");
+            String valor = item.path("quantidade").asText();
+            if (!valor.matches("[0-9]+(\\.[0-9]+)?")) throw new RegraException("Quantidade utilizada inválida.");
+            BigDecimal quantidade = new BigDecimal(valor).stripTrailingZeros();
+            if (quantidade.signum() <= 0 || quantidade.scale() > 4 || quantidade.precision() - quantidade.scale() > 12) {
+                throw new RegraException("Informe uma quantidade utilizada positiva com até quatro casas decimais.");
+            }
+            if (!ids.add(id.asLong())) throw new RegraException("Informe cada produto utilizado uma única vez.");
+            repo.obter(Produto.class, owner, id.asLong());
+            produtos.add(new ProdutoUtilizado(id.asLong(), quantidade));
+        }
+        return produtos;
     }
 
     public void validar(Registro registro) {
@@ -336,6 +387,7 @@ public class Registros {
         if (registro instanceof Atividade a) {
             node.set("pecaIds", json.valueToTree(repo.destinos(Relacao.PECAS, a.id)));
             node.set("ferramentaIds", json.valueToTree(repo.destinos(Relacao.FERRAMENTAS, a.id)));
+            node.set("produtosUtilizados", json.valueToTree(repo.produtosUtilizados(a.ownerId, a.id)));
         }
         if (registro instanceof Etapa e) node.set("dependenciaIds", json.valueToTree(repo.destinos(Relacao.DEPENDENCIAS, e.id)));
         if (registro instanceof Produto p) node.put("estoqueBaixo", p.quantidadeDisponivel.compareTo(p.estoqueMinimo) <= 0);

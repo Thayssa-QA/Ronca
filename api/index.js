@@ -1,11 +1,12 @@
 import { banco, tabela } from '../server/banco.js';
 import { autenticar, cadastro, configuracao, editarConta, login, perfil } from '../server/contas.js';
 import { baixarAnexo, autorizarEnvio, concluirEnvio } from '../server/arquivos.js';
-import { movimentar, estornar } from '../server/estoque.js';
+import { cadastrarProdutoComEstoque, movimentar, estornar } from '../server/estoque.js';
 import { importarNota } from '../server/notas.js';
+import { finalizarTrabalho, iniciarTrabalho, listarTrabalhos } from '../server/trabalhos.js';
 import { painel } from '../server/painel.js';
 import { relatorio } from '../server/relatorios.js';
-import { apresentar, arquivar, excluirDefinitivamente, listar, obter, salvar } from '../server/registros.js';
+import { apresentar, arquivar, cadastrarCarro, excluirDefinitivamente, listar, obter, salvar } from '../server/registros.js';
 import { recursos } from '../server/recursos.js';
 import { ErroApi, ausente, id, invalido } from '../server/regras.js';
 import { openapi } from '../server/openapi.js';
@@ -85,6 +86,14 @@ export default async function handler(req, res) {
       if (metodo === 'PATCH') return json(res, await editarConta(owner, await lerCorpo(req)));
     }
     if (rota === 'dashboard' && !segundo && metodo === 'GET') return json(res, await painel(owner, parametros));
+    if (rota === 'trabalhos') {
+      if (metodo === 'GET' && !segundo) return json(res, await listarTrabalhos(owner, parametros));
+      if (metodo === 'POST' && !segundo) return json(res, await iniciarTrabalho(owner, await lerCorpo(req)), 201);
+      if (metodo === 'POST' && terceiro === 'finalizar') return json(res, await finalizarTrabalho(owner, id(segundo), await lerCorpo(req)));
+    }
+    if (rota === 'projetos' && segundo === 'novo-carro' && !terceiro && metodo === 'POST') {
+      return json(res, await cadastrarCarro(owner, await lerCorpo(req)), 201);
+    }
     if (rota === 'recursos' && !segundo && metodo === 'GET') return json(res, Object.entries(recursos).map(([nome, cfg]) => ({
       rota: nome, editavel: !cfg.somenteLeitura, filtrosVinculo: Object.keys(cfg.refs || {}), campoData: cfg.data || '',
     })));
@@ -109,6 +118,11 @@ export default async function handler(req, res) {
       if (terceiro === 'estorno') return json(res, await estornar(owner, id(segundo)));
       if (!segundo) return json(res, await movimentar(owner, await lerCorpo(req), req.headers['idempotency-key'] || null), 201);
     }
+    if (rota === 'atividades' && terceiro === 'baixa-estoque' && metodo === 'POST') {
+      const { produtoId, quantidade } = await lerCorpo(req);
+      return json(res, await movimentar(owner, { tipo: 'CONSUMO', atividadeId: id(segundo), produtoId, quantidade },
+        req.headers['idempotency-key'] || null, true), 201);
+    }
     if (rota === 'importacoes' && segundo === 'notas' && !terceiro && metodo === 'POST') {
       return json(res, await importarNota(owner, await lerCorpo(req), req.headers['idempotency-key']), 201);
     }
@@ -125,7 +139,13 @@ export default async function handler(req, res) {
         return (await apresentar(tx, rota, owner, [r]))[0];
       }));
     }
-    if (metodo === 'POST' && !segundo) return json(res, await salvar(rota, owner, null, await lerCorpo(req)), 201);
+    if (metodo === 'POST' && !segundo) {
+      const corpo = await lerCorpo(req);
+      const registro = rota === 'produtos' && Object.hasOwn(corpo, 'estoqueInicial')
+        ? await cadastrarProdutoComEstoque(owner, corpo)
+        : await salvar(rota, owner, null, corpo);
+      return json(res, registro, 201);
+    }
     if (metodo === 'PATCH' && segundo) return json(res, await salvar(rota, owner, id(segundo), await lerCorpo(req)));
     if (metodo === 'DELETE' && segundo) {
       await arquivar(rota, owner, id(segundo));

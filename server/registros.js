@@ -83,14 +83,29 @@ export function dto(nome, registro) {
   return result;
 }
 
+async function produtosUtilizados(tx, owner, atividades) {
+  const mapa = new Map();
+  if (!atividades.length) return mapa;
+  const itens = await tx`SELECT atividade_id, produto_id, quantidade, quantidade_baixada, quantidade_pendente
+    FROM ${tabela(tx, 'atividades_produtos_saldos')}
+    WHERE owner_id = ${owner} AND atividade_id IN ${tx(atividades)} ORDER BY produto_id`;
+  for (const { atividade_id, produto_id, quantidade, quantidade_baixada, quantidade_pendente } of itens) {
+    if (!mapa.has(atividade_id)) mapa.set(atividade_id, []);
+    mapa.get(atividade_id).push({ produtoId: produto_id, quantidade: Number(quantidade),
+      quantidadeBaixada: Number(quantidade_baixada), quantidadePendente: quantidade_pendente });
+  }
+  return mapa;
+}
+
 export async function apresentar(tx, nome, owner, linhas) {
   const chaves = Object.keys(relacoes).filter((c) => relacoes[c].recurso === nome);
   const ids = linhas.map((registro) => registro.id);
   const mapas = {};
   for (const chave of chaves) mapas[chave] = await associacoes(tx, chave, owner, ids);
+  if (nome === 'atividades') mapas.produtosUtilizados = await produtosUtilizados(tx, owner, ids);
   return linhas.map((registro) => ({
     ...dto(nome, registro),
-    ...Object.fromEntries(chaves.map((c) => [c, mapas[c].get(registro.id) || []])),
+    ...Object.fromEntries(Object.entries(mapas).map(([chave, mapa]) => [chave, mapa.get(registro.id) || []])),
   }));
 }
 
@@ -180,14 +195,30 @@ export function validarDecimal(chave, valor, escala) {
   return quantia;
 }
 
+function lerProdutosUtilizados(valor) {
+  if (!Array.isArray(valor) || valor.length > 100) invalido('Informe até 100 produtos utilizados.');
+  const produtos = new Set();
+  return valor.map((item) => {
+    const produtoId = id(item?.produtoId, 'Produto');
+    const quantidade = validarDecimal('quantidade utilizada', item.quantidade, 4);
+    if (quantidade.lte(0)) invalido('A quantidade utilizada deve ser maior que zero.');
+    if (produtos.has(produtoId)) invalido('Informe cada produto utilizado uma única vez.');
+    produtos.add(produtoId);
+    return { produtoId, quantidade: quantidade.toFixed(4) };
+  });
+}
+
 export function lerCampos(nome, corpo, anterior = {}) {
   const r = recurso(nome);
   const result = {};
   const links = {};
+  let produtos;
   for (const [chave, valor] of Object.entries(corpo)) {
     if (Object.hasOwn(relacoes, chave) && relacoes[chave].recurso === nome) {
       if (!Array.isArray(valor) || valor.length > 100) invalido(`Informe até 100 registros em ${chave}.`);
       links[chave] = [...new Set(valor.map((i) => id(i)))];
+    } else if (nome === 'atividades' && chave === 'produtosUtilizados') {
+      produtos = lerProdutosUtilizados(valor);
     } else if (Object.hasOwn(r.campos, chave) && !campo(r.campos[chave]).calculado && !campo(r.campos[chave]).oculto) {
       result[chave] = validarValor(chave, valor, r.campos[chave]);
     } else if (chave !== 'versao') invalido(`Campo desconhecido: ${chave}.`);
@@ -198,7 +229,7 @@ export function lerCampos(nome, corpo, anterior = {}) {
     if (d.padrao !== undefined) result[chave] = d.padrao;
     else if (d.obrigatorio) invalido(`Informe o campo ${chave}.`);
   }
-  return { result, links };
+  return { result, links, produtos };
 }
 
 export async function validarVinculos(tx, nome, owner, valores) {
@@ -353,13 +384,30 @@ export async function salvar(nome, owner, identificador, corpo) {
   });
 }
 
+export async function cadastrarCarro(owner, corpo) {
+  return banco().begin(async (tx) => {
+    await bloquear(tx, owner);
+    const veiculo = await salvarEmTransacao(tx, 'veiculos', owner, null, {
+      marca: corpo.marca, modelo: corpo.modelo, ano: corpo.ano,
+    });
+    return salvarEmTransacao(tx, 'projetos', owner, null, { veiculoId: veiculo.id, nome: `${veiculo.marca} ${veiculo.modelo}` });
+  });
+}
+
 export async function salvarEmTransacao(tx, nome, owner, identificador, corpo) {
   if (recurso(nome).somenteLeitura) invalido('Use a operação específica deste recurso.');
   const anterior = identificador ? await obter(tx, nome, owner, identificador) : {};
   if (Object.hasOwn(corpo, 'versao') && (typeof corpo.versao !== 'number' || corpo.versao !== anterior.versao)) {
     conflito('O registro foi alterado. Atualize a página.');
   }
-  const { result, links } = lerCampos(nome, corpo, anterior);
+  if (!anterior.id && ['pecas', 'produtos', 'ferramentas'].includes(nome) && corpo.categoriaId == null) {
+    const catalogo = `categorias-${nome}`;
+    const [existente] = await tx`SELECT id FROM ${tabela(tx, recurso(catalogo).tabela)}
+      WHERE owner_id = ${owner} AND excluido_em IS NULL AND lower(nome) = 'sem categoria'`;
+    const categoria = existente || await salvarEmTransacao(tx, catalogo, owner, null, { nome: 'Sem categoria' });
+    corpo = { ...corpo, categoriaId: categoria.id };
+  }
+  const { result, links, produtos } = lerCampos(nome, corpo, anterior);
   const fixos = { etapas: ['projetoId', 'pecaId'], checklists: ['etapaId', 'pendenciaId'], manutencoes: ['ferramentaId'] };
   for (const chave of fixos[nome] || ['projetoId']) {
     if (anterior.id && Object.hasOwn(result, chave) && anterior[chave] !== result[chave]) invalido(`O vínculo ${chave} é definido no cadastro.`);
@@ -373,6 +421,14 @@ export async function salvarEmTransacao(tx, nome, owner, identificador, corpo) {
   await aplicarRegras(tx, nome, owner, result, anterior, links);
   const registro = anterior.id ? await atualizar(tx, nome, owner, anterior.id, result) : await inserir(tx, nome, { ownerId: owner, ...result });
   for (const [chave, ids] of Object.entries(links)) await substituir(tx, chave, registro.id, ids);
+  if (produtos) {
+    for (const { produtoId } of produtos) await obter(tx, 'produtos', owner, produtoId);
+    const usos = tabela(tx, 'atividades_produtos');
+    await tx`DELETE FROM ${usos} WHERE owner_id = ${owner} AND atividade_id = ${registro.id}`;
+    if (produtos.length) {
+      await tx`INSERT INTO ${usos} ${tx(produtos.map((p) => paraSql({ ownerId: owner, atividadeId: registro.id, ...p })))}`;
+    }
+  }
   if (nome === 'despesas') await sincronizarPagamento(tx, owner, registro);
   if (nome === 'manutencoes') await atualizarManutencao(tx, owner, registro.ferramentaId);
   if (registro.status && registro.status !== anterior.status) {
@@ -380,6 +436,7 @@ export async function salvarEmTransacao(tx, nome, owner, identificador, corpo) {
       anterior: anterior.status || null, atual: registro.status, projetoId: nome === 'projetos' ? registro.id : registro.projetoId ?? null });
   }
   await auditar(tx, owner, anterior.id ? 'ATUALIZAR' : 'CRIAR', nome, registro.id);
+  if (nome === 'atividades') links.produtosUtilizados = (await produtosUtilizados(tx, owner, [registro.id])).get(registro.id) || [];
   return { ...dto(nome, registro), ...links };
 }
 
@@ -403,6 +460,17 @@ export async function arquivar(nome, owner, identificador) {
       if (relacao.alvo !== nome) continue;
       const mapa = await associacoes(tx, chave, owner);
       if ([...mapa.values()].some((lista) => lista.includes(identificador))) conflito('O registro está vinculado a uma atividade ou etapa ativa.');
+    }
+    if (nome === 'produtos') {
+      const [uso] = await tx`SELECT 1 FROM ${tabela(tx, 'atividades_produtos')} uso
+        JOIN ${tabela(tx, 'atividades')} a ON a.id = uso.atividade_id
+        WHERE uso.owner_id = ${owner} AND uso.produto_id = ${identificador} AND a.excluido_em IS NULL LIMIT 1`;
+      if (uso) conflito('O produto está vinculado a uma atividade ativa.');
+    }
+    if (nome === 'pecas') {
+      const [aberto] = await tx`SELECT id FROM ${tabela(tx, 'trabalhos')}
+        WHERE owner_id = ${owner} AND peca_id = ${identificador} AND finalizado_em IS NULL`;
+      if (aberto) conflito('Finalize o trabalho em andamento antes de arquivar a peça.');
     }
     if (nome === 'despesas') {
       const pagamentos = await porVinculo(tx, 'pagamentos', owner, 'despesaId', identificador);

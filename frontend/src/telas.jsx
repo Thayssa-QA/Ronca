@@ -32,14 +32,14 @@ export function Entrar({ aoEntrar, expirou }) {
     <div className="login-principal">
       <Marca />
       <div className="login-caixa">
-        <h1>{cadastro ? 'Crie sua conta' : 'Acesse sua oficina'}</h1>
-        <p>{cadastro ? 'Cadastre-se para começar a gerenciar seus projetos de restauração.' : 'Gerencie seus projetos de restauração em um só lugar.'}</p>
+        <h1>{cadastro ? 'Crie sua conta' : 'Acesse sua restauração'}</h1>
+        <p>Organize suas peças e guarde as fotos de antes e depois.</p>
         <Falha mensagem={erro || config.erro || (expirou ? 'Sua sessão expirou. Entre novamente.' : '')} />
         <form className="login-form" onSubmit={enviar}>
           {cadastro && <label className="campo"><span>Nome</span><input autoComplete="name" required maxLength={120} value={nome}
             onChange={(e) => setNome(e.target.value)} placeholder="Seu nome" /></label>}
           <label className="campo"><span>E-mail</span><input type="email" autoComplete="username" required maxLength={254} value={email}
-            onChange={(e) => setEmail(e.target.value)} placeholder="voce@oficina.com.br" /></label>
+            onChange={(e) => setEmail(e.target.value)} placeholder="voce@exemplo.com" /></label>
           <label className="campo"><span>Senha</span><input type="password" autoComplete={cadastro ? 'new-password' : 'current-password'}
             value={senha} required minLength={cadastro ? 10 : undefined} maxLength={72} onChange={(e) => setSenha(e.target.value)} placeholder="Digite sua senha" /></label>
           <button type="submit" className="botao primario" disabled={processando}>{processando ? 'Validando…' : cadastro ? 'Criar conta' : 'Entrar'}</button>
@@ -51,7 +51,7 @@ export function Entrar({ aoEntrar, expirou }) {
             Usar e-mail de demonstração</button>}
         </div>
       </div>
-      <footer><span>Gestão de restauração automotiva</span><span>Brasil · BRL</span></footer>
+      <footer><span>Restauração automotiva</span><span>Brasil · BRL</span></footer>
     </div>
   </main>;
 }
