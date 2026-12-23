@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Camera, CarFront, Clock, Image, Images, Package, Play, Plus, Square, Upload, Wrench } from 'lucide-react';
 import { api, hoje, navegar, query } from './api.js';
+import { CalendarioAtividade } from './calendario-atividade.jsx';
 import { enviarAnexo, tiposFoto } from './envio-anexo.js';
 import { nomeRegistro } from './modelos.js';
 import { Cabecalho, Carregando, Dialogo, Falha, Paginas, Selecao, Vazio, useArquivo, useDados, useListas } from './ui.jsx';
@@ -228,6 +229,7 @@ export function Restauracao({ inicio, parametros, revisao, atualizar, notificar 
         detalhe={pecas.length ? 'Inicie um trabalho e registre uma foto de cada momento.' : 'Adicione uma peça para registrar a primeira restauração.'} />
         {!pecas.length && !carregando && <div className="vazio-acao"><a className="botao" href="#/pecas">Ir para peças</a></div>}</div>}
     </section>}
+    {inicio && <CalendarioAtividade revisao={revisao} />}
     {acao?.tipo === 'carro' && <NovoCarro aoFechar={fechar} aoSalvar={(projeto) => {
       fechar(); atualizar(); notificar('Carro adicionado.'); navegar('pecas', { projetoId: projeto.id, novo: 1 });
     }} />}

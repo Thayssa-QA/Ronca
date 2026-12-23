@@ -425,4 +425,32 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     assert.equal((await json('trabalhos?emAndamento=true', { token })).total, 0);
     assert.deepEqual((await json('trabalhos?emAndamento=false', { token })).itens, [finalizado]);
   });
+
+  await t.test('agrupa trabalhos e diário por data local em anos anteriores', async () => {
+    const rota = 'trabalhos/calendario';
+    await json(rota, { rewrite: true }, 401);
+    await json(rota + '?ano=0000', { token }, 400);
+    const trabalho = await cadastro('trabalhos', { pecaId: peca.id, chave: randomUUID() });
+    const diasAtuais = (await json(rota, { token })).dias;
+    const dataLocal = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Recife' }).format(new Date(trabalho.iniciadoEm));
+    assert.ok(diasAtuais.some((dia) => dia.data === dataLocal && dia.trabalhos > 0));
+
+    await admin`UPDATE ${tabela(admin, 'trabalhos')}
+      SET iniciado_em = '2020-01-01T02:55:00Z', finalizado_em = '2020-01-01T03:05:00Z' WHERE id = ${trabalho.id}`;
+    const diario = { descricao: 'Preparação', projetoId: projeto.id, tipoServicoId, inicio: '08:00', termino: '09:00', responsavel: 'Oficina' };
+    await cadastro('atividades', { ...diario, data: '2019-12-31' });
+    const arquivado = await cadastro('atividades', { ...diario, data: '2019-12-30' });
+    assert.equal((await requisicao(`atividades/${arquivado.id}`, { method: 'DELETE', token })).status, 204);
+
+    const historico = await json(rota + '?ano=2019', { token, rewrite: true });
+    assert.equal(historico.primeiroAno, 2019);
+    assert.equal(historico.inicio, '2019-01-01');
+    assert.equal(historico.fim, '2019-12-31');
+    assert.deepEqual(historico.dias, [{ data: '2019-12-31', trabalhos: 1, diario: 1 }]);
+    assert.deepEqual((await json(rota + '?ano=2020', { token })).dias, []);
+    assert.deepEqual((await json(rota + '?ano=2019', { token: outro.token })).dias, []);
+    const atual = await json(rota, { token });
+    assert.equal((Date.parse(atual.fim) - Date.parse(atual.inicio)) / 86400000, 364);
+    assert.ok(atual.dias.every((dia) => dia.data >= atual.inicio && dia.data <= atual.fim));
+  });
 });

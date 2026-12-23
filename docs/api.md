@@ -72,6 +72,8 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 `POST /api/trabalhos/{id}/finalizar` aceita `depoisId` opcional de uma foto da peça na fase `DEPOIS` e registra o horário de término. `GET /api/trabalhos` lista os trabalhos com os filtros `pecaId` e `emAndamento`, e retorna os horários em `iniciadoEm` e `finalizadoEm`. Os IDs das duas fotos dão acesso aos arquivos pelas rotas de anexos.
 
+`GET /api/trabalhos/calendario` retorna `inicio`, `fim`, `anoAtual`, `primeiroAno` e `dias` para a conta autenticada. Cada dia com registros contém `data`, a contagem de `trabalhos` iniciados no fuso America/Recife e a de registros ativos no `diario`. Use `ano=AAAA` para consultar um ano civil. A consulta padrão cobre os últimos 365 dias.
+
 ## Estoque
 
 `POST /api/movimentacoes` aceita `produtoId`, `tipo`, `quantidade`, `valorUnitario`, `despesaId`, `atividadeId`, `data` e `observacoes`. Para `ENTRADA`, informe o valor unitário e, quando aplicável, a despesa da compra. Para `SAIDA`, informe o produto e a quantidade. Para `CONSUMO`, informe a atividade. A data e o projeto do consumo vêm da atividade. Para repetir uma solicitação sem registrar outra movimentação, envie o mesmo cabeçalho `Idempotency-Key` com os mesmos dados. A chave deve ter de 16 a 64 caracteres alfanuméricos ou hífens.

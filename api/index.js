@@ -3,7 +3,7 @@ import { autenticar, cadastro, configuracao, editarConta, login, perfil } from '
 import { baixarAnexo, autorizarEnvio, concluirEnvio } from '../server/arquivos.js';
 import { cadastrarProdutoComEstoque, movimentar, estornar } from '../server/estoque.js';
 import { importarNota } from '../server/notas.js';
-import { finalizarTrabalho, iniciarTrabalho, listarTrabalhos } from '../server/trabalhos.js';
+import { calendarioTrabalhos, finalizarTrabalho, iniciarTrabalho, listarTrabalhos } from '../server/trabalhos.js';
 import { painel } from '../server/painel.js';
 import { relatorio } from '../server/relatorios.js';
 import { apresentar, arquivar, cadastrarCarro, excluirDefinitivamente, listar, obter, salvar } from '../server/registros.js';
@@ -88,6 +88,7 @@ export default async function handler(req, res) {
     if (rota === 'dashboard' && !segundo && metodo === 'GET') return json(res, await painel(owner, parametros));
     if (rota === 'trabalhos') {
       if (metodo === 'GET' && !segundo) return json(res, await listarTrabalhos(owner, parametros));
+      if (metodo === 'GET' && segundo === 'calendario' && !terceiro) return json(res, await calendarioTrabalhos(owner, parametros.ano));
       if (metodo === 'POST' && !segundo) return json(res, await iniciarTrabalho(owner, await lerCorpo(req)), 201);
       if (metodo === 'POST' && terceiro === 'finalizar') return json(res, await finalizarTrabalho(owner, id(segundo), await lerCorpo(req)));
     }

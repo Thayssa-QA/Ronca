@@ -363,6 +363,34 @@ tbody tr:hover { background: color-mix(in srgb, var(--superficie-2) 45%, transpa
 .horarios-trabalho { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; color: var(--muted); }
 .horarios-trabalho time { display: block; color: var(--texto); font-weight: 650; }
 .vazio-acao { display: flex; justify-content: center; padding-bottom: 16px; }
+.calendario-atividade { margin: 22px 0; }
+.calendario-atividade > header { align-items: center; flex-wrap: wrap; }
+.calendario-atividade .falha { margin: 0 17px 16px; }
+.calendario-janela { overflow-x: auto; margin: 0 17px; padding: 4px 4px 8px 0; scrollbar-width: thin; scroll-padding-inline: 34px 4px; }
+.grade-atividade { display: grid; grid-template-columns: 31px repeat(var(--semanas), minmax(12px, 18px));
+  gap: 3px; min-width: calc(31px + var(--semanas) * 15px); }
+.calendario-mes, .calendario-semana { color: var(--muted); font-size: .7rem; white-space: nowrap; line-height: 1; }
+.calendario-mes { grid-row: 1; padding-bottom: 4px; text-transform: capitalize; }
+.calendario-semana { grid-column: 1; position: sticky; left: 0; z-index: 1; display: grid; align-items: center; background: var(--superficie); }
+.calendario-dia, .calendario-cor { background: var(--cor-dia, var(--superficie-2)); border: 1px solid var(--borda); border-radius: 3px; }
+.calendario-dia { display: block; aspect-ratio: 1; width: 100%; padding: 0; }
+.calendario-dia:hover, .calendario-dia[aria-pressed="true"] { border-color: var(--laranja); }
+.calendario-dia:focus-visible { outline-offset: 0; position: relative; z-index: 1; }
+.calendario-atividade [data-nivel="1"] { --cor-dia: #784629; }
+.calendario-atividade [data-nivel="2"] { --cor-dia: #b96131; }
+.calendario-atividade [data-nivel="3"] { --cor-dia: #ed873b; }
+.calendario-atividade [data-nivel="4"] { --cor-dia: #ffb77c; }
+:root[data-tema="claro"] .calendario-atividade [data-nivel="1"] { --cor-dia: #ffcba7; }
+:root[data-tema="claro"] .calendario-atividade [data-nivel="2"] { --cor-dia: #ef965a; }
+:root[data-tema="claro"] .calendario-atividade [data-nivel="3"] { --cor-dia: #c45c22; }
+:root[data-tema="claro"] .calendario-atividade [data-nivel="4"] { --cor-dia: #923b10; }
+.calendario-rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 15px;
+  padding: 5px 17px 15px; color: var(--muted); font-size: .75rem; }
+.calendario-detalhe time { color: var(--texto); font-weight: 650; text-transform: capitalize; }
+.calendario-legenda { display: flex; align-items: center; gap: 3px; }
+.calendario-legenda > span:first-child { margin-right: 3px; }
+.calendario-legenda > span:last-child { margin-left: 3px; }
+.calendario-cor { width: 12px; height: 12px; }
 .grade-inventario { padding: 0 13px 13px; }
 .cartao-inventario { display: grid; align-content: start; gap: 13px; padding: 13px; }
 .cartao-inventario header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 9px; }

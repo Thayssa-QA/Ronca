@@ -1,6 +1,6 @@
 import { banco, paraJson, tabela } from './banco.js';
 import { bloquear, obter } from './registros.js';
-import { ausente, conflito, id, invalido } from './regras.js';
+import { ausente, conflito, hoje, id, invalido } from './regras.js';
 
 export async function listarTrabalhos(owner, filtros) {
   const pagina = Number(filtros.pagina ?? 0);
@@ -17,6 +17,44 @@ export async function listarTrabalhos(owner, filtros) {
     const [{ total }] = await tx`SELECT count(*) AS total FROM ${vista} WHERE ${condicao}`;
     return { itens: itens.map(({ owner_id, ...item }) => paraJson(item)), pagina, tamanho, total };
   });
+}
+
+export async function calendarioTrabalhos(owner, ano) {
+  const hojeLocal = hoje();
+  const anoAtual = hojeLocal.slice(0, 4);
+  if (ano != null && (!/^\d{4}$/.test(ano) || ano === '0000' || ano > anoAtual)) invalido('Ano inválido.');
+
+  const fim = ano && ano < anoAtual ? `${ano}-12-31` : hojeLocal;
+  const primeiroDia = new Date(hojeLocal + 'T00:00:00Z');
+  primeiroDia.setUTCDate(primeiroDia.getUTCDate() - 364);
+  const inicio = ano ? `${ano}-01-01` : primeiroDia.toISOString().slice(0, 10);
+  const sql = banco();
+  const trabalhos = tabela(sql, 'trabalhos');
+  const atividades = tabela(sql, 'atividades');
+  const [{ primeiroAno, dias }] = await sql`
+    WITH contagens AS (
+      SELECT (iniciado_em AT TIME ZONE 'America/Recife')::date AS data, count(*) AS trabalhos, 0 AS diario
+      FROM ${trabalhos}
+      WHERE owner_id = ${owner}
+        AND iniciado_em >= (${inicio}::date::timestamp AT TIME ZONE 'America/Recife')
+        AND iniciado_em < ((${fim}::date + 1)::timestamp AT TIME ZONE 'America/Recife')
+      GROUP BY 1
+      UNION ALL
+      SELECT data, 0, count(*)
+      FROM ${atividades}
+      WHERE owner_id = ${owner} AND excluido_em IS NULL AND data BETWEEN ${inicio}::date AND ${fim}::date
+      GROUP BY data
+    ), dias AS (
+      SELECT data, sum(trabalhos) AS trabalhos, sum(diario) AS diario FROM contagens GROUP BY data
+    )
+    SELECT EXTRACT(YEAR FROM LEAST(
+      (SELECT min(iniciado_em) FROM ${trabalhos} WHERE owner_id = ${owner}) AT TIME ZONE 'America/Recife',
+      (SELECT min(data) FROM ${atividades} WHERE owner_id = ${owner} AND excluido_em IS NULL),
+      ${hojeLocal}::date
+    ))::int AS "primeiroAno",
+    COALESCE(json_agg(dias ORDER BY data), '[]'::json) AS dias
+    FROM dias`;
+  return { inicio, fim, anoAtual: Number(anoAtual), primeiroAno, dias };
 }
 
 async function validarFoto(tx, owner, fotoId, peca, fase) {

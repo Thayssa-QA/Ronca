@@ -52,6 +52,12 @@ export function openapi() {
         required: ['pecaId', 'chave'],
       }),
     },
+    '/api/trabalhos/calendario': {
+      get: { summary: 'Contagem diária de trabalhos iniciados e registros no diário', security: seg,
+        parameters: [{ in: 'query', name: 'ano', schema: { type: 'string', pattern: '^[0-9]{4}$' },
+          description: 'Ano civil. Quando omitido, consulta os últimos 365 dias.' }],
+        responses: { 200: resposta('Período e contagens diárias') } },
+    },
     '/api/trabalhos/{id}/finalizar': {
       parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }],
       post: rotaEscrita('Finalizar trabalho em uma peça', objeto({ depoisId: formato.id }), 200),
