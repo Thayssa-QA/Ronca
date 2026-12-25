@@ -14,10 +14,12 @@ export async function prepararOffline(owner, signal) {
   };
   const tarefas = [
     guardarLista('trabalhos', { emAndamento: true }, 'trabalhos-abertos'),
-    ...['', 'pintura', 'lixas', 'limpeza'].map((grupo) => guardarLista('produtos', { grupo }, 'produtos:' + grupo)),
+    guardarLista('produtos', {}, 'produtos:'),
+    () => listarTodos('categorias-produtos', {}, signal, owner),
     requisitar('/trabalhos?emAndamento=false&tamanho=12'), requisitar('/dashboard'),
     ...listas.map((rota) => requisitar('/' + rota + query({ tamanho: 12 }))),
-    ...listas.filter((rota) => rota.startsWith('categorias-') || rota === 'tipos-servicos' || rota === 'fornecedores')
+    ...listas.filter((rota) => rota !== 'categorias-produtos' &&
+      (rota.startsWith('categorias-') || rota === 'tipos-servicos' || rota === 'fornecedores'))
       .map((rota) => requisitar('/' + rota + query({ tamanho: 100 }))),
   ];
   for (let i = 0; i < tarefas.length && !signal.aborted && navigator.onLine; i += 3) {

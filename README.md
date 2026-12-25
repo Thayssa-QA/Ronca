@@ -57,7 +57,7 @@ Abra o site publicado em HTTPS. No Chrome ou Edge, use a opção de instalação
 
 ### Usar sem conexão
 
-Abra o Ronca com conexão e entre na sua conta no aparelho em que pretende usá-lo offline. A versão publicada guarda a interface, as listas principais e os dados e fotos consultados. Em **Produtos**, você pode alternar as abas e pesquisar no estoque guardado.
+Abra o Ronca com conexão e entre na sua conta no aparelho em que pretende usá-lo offline. A versão publicada guarda a interface, as listas principais e os dados e fotos consultados. Em **Produtos**, você pode alternar entre as categorias cadastradas e pesquisar no estoque guardado.
 
 Em **Início** ou **Antes e depois**, você pode iniciar e finalizar trabalhos offline. Os horários e as fotos ficam no aparelho até serem enviados. Quando a conexão voltar, abra o Ronca para sincronizar. Se a sessão tiver expirado, entre na mesma conta para retomar o envio. Alterações de estoque, cadastros e exportação de relatórios precisam de conexão. Limpar os dados do site no navegador remove inclusive os trabalhos que ainda aguardam envio.
 
