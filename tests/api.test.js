@@ -16,7 +16,8 @@ async function iniciar(handler) {
 
 async function storageSimulado() {
   const arquivos = new Map();
-  return iniciar(async (req, res) => {
+  const lotesAssinados = [];
+  const app = await iniciar(async (req, res) => {
     const caminho = new URL(req.url, 'http://localhost').pathname;
     const chave = caminho.split('/').slice(-2).join('/');
     const bytes = arquivos.get(chave);
@@ -31,6 +32,15 @@ async function storageSimulado() {
       }
     }
     if (caminho.includes('/object/info/') && bytes) return res.end(JSON.stringify({ size: bytes.dados.length, content_type: bytes.tipo }));
+    if (req.method === 'POST' && caminho.endsWith('/object/sign/ronca-anexos')) {
+      const partes = [];
+      for await (const parte of req) partes.push(parte);
+      const { paths } = JSON.parse(Buffer.concat(partes).toString());
+      lotesAssinados.push(paths);
+      return res.end(JSON.stringify(paths.map((path) => arquivos.has(path)
+        ? { path, error: null, signedURL: `/object/sign/ronca-anexos/${path}?token=leitura` }
+        : { path, error: 'Arquivo ausente', signedURL: null })));
+    }
     if (caminho.includes('/object/sign/') && bytes) {
       if (req.method === 'POST') return res.end(JSON.stringify({ signedURL: `/object/sign/ronca-anexos/${chave}?token=leitura` }));
       res.setHeader('Content-Type', bytes.tipo);
@@ -39,6 +49,7 @@ async function storageSimulado() {
     res.statusCode = 404;
     res.end(JSON.stringify({ message: 'Arquivo ausente' }));
   });
+  return { ...app, lotesAssinados };
 }
 
 test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamento', { skip: !db }, async (t) => {
@@ -424,6 +435,21 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     assert.deepEqual(await fechar(depois.id), finalizado);
     assert.equal((await json('trabalhos?emAndamento=true', { token })).total, 0);
     assert.deepEqual((await json('trabalhos?emAndamento=false', { token })).itens, [finalizado]);
+
+    const rota = 'anexos/links-fotos';
+    const arquivada = await carregarFoto('ANTES');
+    assert.equal((await requisicao(`anexos/${arquivada.id}`, { method: 'DELETE', token })).status, 204);
+    const body = { ids: [antes.id, depois.id, antes.id, arquivada.id, Number.MAX_SAFE_INTEGER] };
+    const lotesAntes = storage.lotesAssinados.length;
+    const { fotos } = await json(rota, { method: 'POST', body, token, rewrite: true });
+    assert.deepEqual(fotos.map(({ id }) => id).sort((a, b) => a - b), [antes.id, depois.id]);
+    assert.equal(storage.lotesAssinados.length, lotesAntes + 1);
+    assert.equal(storage.lotesAssinados.at(-1).length, 2);
+    assert.deepEqual(Buffer.from(await (await fetch(fotos[0].url)).arrayBuffer()), jpg);
+    assert.deepEqual(await json(rota, { method: 'POST', body, token: outro.token }), { fotos: [] });
+    assert.equal(storage.lotesAssinados.length, lotesAntes + 1);
+    await json(rota, { method: 'POST', body: { ids: [antes.id, 'inválido'] }, token }, 400);
+    await json(rota, { method: 'POST', body: { ids: Array(25).fill(antes.id) }, token }, 400);
   });
 
   await t.test('agrupa trabalhos e diário por data local em anos anteriores', async () => {

@@ -144,3 +144,17 @@ export async function baixarAnexo(owner, identificador) {
   if (error || !data?.signedUrl) throw new ErroApi(404, 'Arquivo não encontrado no armazenamento.');
   return data.signedUrl;
 }
+
+export async function assinarFotos(owner, ids) {
+  if (!Array.isArray(ids) || !ids.length || ids.length > 24) invalido('Informe entre 1 e 24 fotos.');
+  const identificadores = [...new Set(ids.map((valor) => id(valor, 'Foto')))];
+  const sql = banco();
+  const fotos = await sql`SELECT id, chave FROM ${tabela(sql, 'anexos')}
+    WHERE owner_id = ${owner} AND excluido_em IS NULL AND tipo LIKE 'image/%' AND id IN ${sql(identificadores)}`;
+  if (!fotos.length) return { fotos: [] };
+  const caminhos = new Map(fotos.map((foto) => [caminho(owner, foto.chave), foto.id]));
+  const { data, error } = await armazenamento().createSignedUrls([...caminhos.keys()], 180);
+  if (error) throw new ErroApi(502, 'Não foi possível preparar as fotos.');
+  return { fotos: data.filter((item) => !item.error && item.signedUrl && caminhos.has(item.path))
+    .map((item) => ({ id: caminhos.get(item.path), url: item.signedUrl })) };
+}

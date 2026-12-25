@@ -246,14 +246,14 @@ progress::-moz-progress-bar { background: var(--preenchimento); border-radius: 9
 .abas a { display: inline-flex; align-items: center; height: 40px; white-space: nowrap; padding-inline: 11px; border-bottom: 2px solid transparent; color: var(--muted); font-size: .89rem; font-weight: 640; }
 .abas a:hover, .abas a[aria-current="page"] { color: var(--laranja); }
 .abas a[aria-current="page"] { border-bottom-color: var(--laranja); }
-.abas-produtos { display: flex; flex-wrap: wrap; align-items: stretch; gap: 6px; padding: 10px 14px;
-  border-bottom: 1px solid var(--linha); background: var(--lateral); }
-.abas-produtos button { min-width: 0; max-width: 100%; min-height: 44px; padding: 6px 11px;
-  border: 1px solid var(--borda); border-radius: 10px; background: var(--superficie); color: var(--muted);
-  font-size: .81rem; font-weight: 650; line-height: 1.2; overflow-wrap: anywhere; }
-.abas-produtos button:hover { border-color: var(--discreto); color: var(--texto); }
-.abas-produtos button[aria-pressed="true"] { border-color: var(--laranja); background: var(--laranja-fundo); color: var(--laranja); }
-.abas-produtos button:focus-visible { outline-offset: 1px; }
+.abas-produtos { display: flex; gap: 3px; overflow-x: auto; overscroll-behavior-x: contain; padding-inline: 14px;
+  border-bottom: 1px solid var(--linha); background: var(--lateral); scrollbar-width: thin; }
+.abas-produtos button { flex: 0 0 auto; min-height: 44px; padding: 0 11px;
+  border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted);
+  font-size: .85rem; font-weight: 650; line-height: 1.2; white-space: nowrap; }
+.abas-produtos button:hover { color: var(--texto); }
+.abas-produtos button[aria-pressed="true"] { border-bottom-color: var(--laranja); color: var(--laranja); }
+.abas-produtos button:focus-visible { outline-offset: -3px; }
 .tabela-cartao { overflow: hidden; }
 .barra-tabela { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 9px; padding: 14px; }
 .busca { display: flex; align-items: center; gap: 8px; width: min(100%, 310px); min-height: 37px; background: var(--fundo); border: 1px solid var(--borda); border-radius: 8px; padding: 0 10px; color: var(--muted); }

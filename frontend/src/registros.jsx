@@ -33,6 +33,15 @@ const inventario = { pecas: CarFront, ferramentas: Wrench, produtos: Package };
 const estoqueInicial = { chave: 'estoqueInicial', tipo: 'quantidade', label: 'Quantidade que você tem', inicial: 0 };
 const ordemCategorias = new Intl.Collator('pt-BR', { sensitivity: 'base', numeric: true });
 
+function mostrarAbaProduto(aba) {
+  if (!aba) return;
+  const barra = aba.parentElement;
+  const item = aba.getBoundingClientRect();
+  const visivel = barra.getBoundingClientRect();
+  if (item.left < visivel.left || item.width > visivel.width) barra.scrollLeft += item.left - visivel.left;
+  else if (item.right > visivel.right) barra.scrollLeft += item.right - visivel.right;
+}
+
 function campoDo(modelo, chave) {
   return [...modelo.campos, ...(modelo.extras || [])].find((c) => c.chave === chave) || filtrosExtras[chave];
 }
@@ -309,6 +318,7 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
     <section className={`cartao tabela-cartao${produtos ? ' tabela-produtos' : ''}`}>
       {produtos && <div className="abas-produtos" role="group" aria-label="Categorias de produtos">
         {abasProdutos.map(({ id, nome }) => <button key={id} type="button" aria-pressed={categoriaProduto === String(id)}
+          ref={categoriaProduto === String(id) ? mostrarAbaProduto : null}
           onClick={() => filtrar('categoriaId', String(id))}>{nome}</button>)}
       </div>}
       <div className="barra-tabela">

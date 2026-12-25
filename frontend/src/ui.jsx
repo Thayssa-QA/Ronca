@@ -114,7 +114,9 @@ export function useListas(rotas, revisao = 0) {
   return estado;
 }
 
-export function useArquivo(id, arquivo) {
+const buscarArquivo = (id, signal) => api(`/anexos/${id}/arquivo`, { arquivo: true, signal });
+
+export function useArquivo(id, arquivo, buscar = buscarArquivo) {
   const [url, setUrl] = useState('');
   useEffect(() => {
     const abort = new AbortController();
@@ -123,13 +125,13 @@ export function useArquivo(id, arquivo) {
     if (arquivo) {
       objeto = URL.createObjectURL(arquivo);
       setUrl(objeto);
-    } else if (id) api(`/anexos/${id}/arquivo`, { arquivo: true, signal: abort.signal }).then((blob) => {
-      if (abort.signal.aborted) return;
+    } else if (id) buscar(id, abort.signal).then((blob) => {
+      if (!blob || abort.signal.aborted) return;
       objeto = URL.createObjectURL(blob);
       setUrl(objeto);
     }).catch(() => {});
     return () => { abort.abort(); if (objeto) URL.revokeObjectURL(objeto); };
-  }, [id, arquivo]);
+  }, [id, arquivo, buscar]);
   return url;
 }
 

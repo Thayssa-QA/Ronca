@@ -68,6 +68,9 @@ export function openapi() {
       projetoId: formato.id, pecaId: formato.id, etapaId: formato.id, atividadeId: formato.id, despesaId: formato.id,
       nome: { type: 'string' }, fase: { type: 'string' }, data: formato.data, tipo: { type: 'string' }, tamanho: formato.id, chaveEnvio: uuid,
     })) },
+    '/api/anexos/links-fotos': { post: rotaEscrita('Autorizar a leitura de fotos em lote', {
+      ...objeto({ ids: { type: 'array', items: formato.id, minItems: 1, maxItems: 24 } }), required: ['ids'],
+    }, 200) },
     '/api/anexos/{id}/arquivo': { get: { summary: 'Baixar arquivo por endereço assinado', security: seg,
       parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }], responses: { 302: resposta('Redirecionamento assinado') } } },
     '/api/movimentacoes/{id}/estorno': { post: { summary: 'Estornar consumo', security: seg,

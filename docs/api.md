@@ -74,6 +74,8 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 Para sincronizar trabalhos feitos offline, o início aceita `iniciadoEm` e a finalização aceita `finalizadoEm` no formato UTC de `Date.toISOString()`. Para repetir o envio de uma foto, informe o mesmo UUID em `chaveEnvio` em `POST /api/anexos/envios`. Se a foto já tiver sido registrada com os mesmos metadados, a resposta contém `anexo`.
 
+`POST /api/anexos/links-fotos` recebe de 1 a 24 IDs em `ids` e devolve `fotos` com o `id` e uma `url` assinada para cada imagem disponível da conta. A interface solicita em lote as fotos que ainda faltam no cache.
+
 `GET /api/trabalhos/calendario` retorna `inicio`, `fim`, `anoAtual`, `primeiroAno` e `dias` para a conta autenticada. Cada dia com registros contém `data`, a contagem de `trabalhos` iniciados no fuso America/Recife e a de registros ativos no `diario`. Use `ano=AAAA` para consultar um ano civil. A consulta padrão cobre os últimos 365 dias.
 
 ## Estoque

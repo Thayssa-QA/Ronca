@@ -1,6 +1,6 @@
 import { banco, tabela } from '../server/banco.js';
 import { autenticar, cadastro, configuracao, editarConta, login, perfil } from '../server/contas.js';
-import { baixarAnexo, autorizarEnvio, concluirEnvio } from '../server/arquivos.js';
+import { assinarFotos, baixarAnexo, autorizarEnvio, concluirEnvio } from '../server/arquivos.js';
 import { cadastrarProdutoComEstoque, movimentar, estornar } from '../server/estoque.js';
 import { importarNota } from '../server/notas.js';
 import { calendarioTrabalhos, finalizarTrabalho, iniciarTrabalho, listarTrabalhos } from '../server/trabalhos.js';
@@ -111,6 +111,9 @@ export default async function handler(req, res) {
         res.setHeader('Location', await baixarAnexo(owner, segundo));
         res.setHeader('Referrer-Policy', 'no-referrer');
         return res.end();
+      }
+      if (metodo === 'POST' && !terceiro && segundo === 'links-fotos') {
+        return json(res, await assinarFotos(owner, (await lerCorpo(req)).ids));
       }
       if (metodo === 'POST' && !terceiro && segundo === 'envios') return json(res, await autorizarEnvio(owner, await lerCorpo(req)), 201);
       if (metodo === 'POST' && !segundo) return json(res, await concluirEnvio(owner, await lerCorpo(req)), 201);

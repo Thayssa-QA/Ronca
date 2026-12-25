@@ -3,9 +3,10 @@ import { ArrowRight, Camera, CarFront, Clock, Image, Images, Package, Play, Plus
 import { api, navegar, query } from './api.js';
 import { CalendarioAtividade } from './calendario-atividade.jsx';
 import { tiposFoto } from './envio-anexo.js';
+import { carregarFotoOriginal, carregarMiniatura } from './fotos-trabalho.js';
 import { nomeRegistro } from './modelos.js';
 import { guardarTrabalho, trabalhoPendente } from './trabalhos-offline.js';
-import { Cabecalho, Carregando, Dialogo, Falha, Paginas, Selecao, Vazio, useArquivo, useDados, useListas } from './ui.jsx';
+import { Cabecalho, Carregando, Dialogo, Falha, Paginas, Selecao, Vazio, useDados, useListas } from './ui.jsx';
 
 const horario = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Recife', dateStyle: 'short', timeStyle: 'short',
@@ -27,28 +28,62 @@ function TempoTrabalho({ trabalho }) {
   return <span className="tempo-trabalho"><Clock size={14} aria-hidden="true" />{tempo}</span>;
 }
 
-function FotoTrabalho({ id, fase, arquivo }) {
-  const url = useArquivo(id, arquivo);
+function FotoTrabalho({ id, fase, arquivo, carregar, original }) {
+  const [url, setUrl] = useState(null);
+  useEffect(() => {
+    let ativo = true;
+    let endereco;
+    setUrl(null);
+    if (!arquivo && (!id || !carregar)) return;
+    const dados = arquivo ? Promise.resolve(arquivo) : (original ? carregarFotoOriginal(id) : carregarMiniatura(id));
+    dados.then((blob) => {
+      if (!ativo) return;
+      if (blob) endereco = URL.createObjectURL(blob);
+      setUrl(endereco || false);
+    }).catch(() => { if (ativo) setUrl(false); });
+    return () => {
+      ativo = false;
+      if (endereco) URL.revokeObjectURL(endereco);
+    };
+  }, [id, arquivo, carregar, original]);
+
   return <figure className="foto-trabalho">
-    <div>{url ? <img src={url} alt={`Foto do ${fase.toLowerCase()}`} loading="lazy" />
-      : <span><Image size={23} aria-hidden="true" />{id ? 'Carregando foto' : 'Sem foto'}</span>}</div>
+    <div>{url ? <img src={url} alt={`Foto do ${fase.toLowerCase()}`} decoding="async" onError={() => setUrl(false)} />
+      : <span><Image size={23} aria-hidden="true" />
+        {url === false ? 'Foto indisponível' : id || arquivo ? 'Carregando foto' : 'Sem foto'}</span>}</div>
     <figcaption>{fase}</figcaption>
   </figure>;
 }
 
-function FotosTrabalho({ trabalho }) {
-  return <div className="par-fotos">
-    <FotoTrabalho id={trabalho.antesId} arquivo={trabalho.arquivoAntes} fase="Antes" />
-    <FotoTrabalho id={trabalho.depoisId} arquivo={trabalho.arquivoDepois} fase="Depois" />
+function FotosTrabalho({ trabalho, original = false, prioridade = false }) {
+  const par = useRef(null);
+  const [proximo, setProximo] = useState(false);
+  const economizar = navigator.connection?.saveData;
+  const carregar = original || proximo || (prioridade && !economizar);
+  useEffect(() => {
+    if (carregar) return;
+    if (typeof IntersectionObserver !== 'function') { setProximo(true); return; }
+    const observador = new IntersectionObserver(([entrada]) => {
+      if (!entrada.isIntersecting) return;
+      observador.disconnect();
+      setProximo(true);
+    }, { rootMargin: economizar ? '0px' : '300px 0px' });
+    observador.observe(par.current);
+    return () => observador.disconnect();
+  }, [carregar, economizar]);
+
+  return <div ref={par} className="par-fotos">
+    <FotoTrabalho id={trabalho.antesId} arquivo={trabalho.arquivoAntes} fase="Antes" carregar={carregar} original={original} />
+    <FotoTrabalho id={trabalho.depoisId} arquivo={trabalho.arquivoDepois} fase="Depois" carregar={carregar} original={original} />
   </div>;
 }
 
-function CartaoTrabalho({ trabalho, aoFinalizar, aoAbrir }) {
+function CartaoTrabalho({ trabalho, aoFinalizar, aoAbrir, prioridade }) {
   return <article className="cartao trabalho-cartao">
     <header><div><h3>{trabalho.pecaNome}</h3>{trabalho.descricao && <p>{trabalho.descricao}</p>}</div>
       <TempoTrabalho trabalho={trabalho} /></header>
     {trabalho.pendente && <span className="etiqueta atencao">Pendente de sincronização</span>}
-    <FotosTrabalho trabalho={trabalho} />
+    <FotosTrabalho trabalho={trabalho} prioridade={prioridade} />
     <footer><time dateTime={trabalho.iniciadoEm}>{horario.format(new Date(trabalho.iniciadoEm))}</time>
       {trabalho.finalizadoEm
         ? <button type="button" className="botao" onClick={() => aoAbrir(trabalho)}><Images size={16} />Ver registro</button>
@@ -221,15 +256,15 @@ export function Restauracao({ inicio, parametros, revisao, atualizar, notificar,
     <Falha mensagem={erroListas || abertas.erro || historico.erro} />
     {andamento.length > 0 && <section id="andamento" className="secao-trabalhos">
       <h2>Em andamento</h2>
-      <div className="grade-trabalhos">{andamento.map((trabalho) =>
-        <CartaoTrabalho key={trabalho.id} trabalho={trabalho} aoFinalizar={finalizar} />)}</div>
+      <div className="grade-trabalhos">{andamento.map((trabalho, indice) =>
+        <CartaoTrabalho key={trabalho.id} trabalho={trabalho} prioridade={indice < 2} aoFinalizar={finalizar} />)}</div>
     </section>}
     {(andamento.length > 0 || finalizados.length > 0 || !inicio) && <section className="secao-trabalhos">
       <header><h2>{inicio ? 'Últimos registros' : 'Trabalhos finalizados'}</h2>
         {inicio && <a href="#/trabalhos" className="botao simples">Ver histórico <ArrowRight size={16} /></a>}</header>
       {finalizados.length ? <>
-        <div className="grade-trabalhos">{finalizados.map((trabalho) =>
-          <CartaoTrabalho key={trabalho.id} trabalho={trabalho} aoAbrir={abrir} />)}</div>
+        <div className="grade-trabalhos">{finalizados.map((trabalho, indice) =>
+          <CartaoTrabalho key={trabalho.id} trabalho={trabalho} prioridade={indice < 2} aoAbrir={abrir} />)}</div>
         {!inicio && historico.dados && <Paginas pagina={pagina} total={historico.dados.total} tamanho={tamanho} aoMudar={setPagina} />}
       </> : historico.carregando ? <Carregando /> : <div className="cartao"><Vazio icone={Images} titulo="Nenhum trabalho finalizado"
         detalhe={pecas.length ? 'Inicie um trabalho e registre uma foto de cada momento.' : 'Adicione uma peça para registrar a primeira restauração.'} />
@@ -240,7 +275,7 @@ export function Restauracao({ inicio, parametros, revisao, atualizar, notificar,
       fechar(); atualizar(); notificar('Carro adicionado.'); navegar('pecas', { projetoId: projeto.id, novo: 1 });
     }} />}
     {acao?.tipo === 'ver' && <Dialogo titulo={atual.pecaNome} texto={atual.descricao} largo aoFechar={fechar}>
-      <div className="formulario"><FotosTrabalho trabalho={atual} />
+      <div className="formulario"><FotosTrabalho trabalho={atual} original />
         <div className="horarios-trabalho">
           <span>Início <time dateTime={atual.iniciadoEm}>{horario.format(new Date(atual.iniciadoEm))}</time></span>
           <span>Fim <time dateTime={atual.finalizadoEm}>{horario.format(new Date(atual.finalizadoEm))}</time></span>

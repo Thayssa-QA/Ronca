@@ -1,5 +1,6 @@
 import { api, listarTodos, query } from './api.js';
 import { guardarLocal } from './armazenamento-offline.js';
+import { precarregarFotosRecentes } from './fotos-trabalho.js';
 
 const listas = ['pecas', 'projetos', 'veiculos', 'produtos', 'ferramentas', 'movimentacoes', 'atividades',
   'despesas', 'fornecedores', 'categorias-pecas', 'categorias-produtos', 'categorias-ferramentas',
@@ -16,7 +17,11 @@ export async function prepararOffline(owner, signal) {
     guardarLista('trabalhos', { emAndamento: true }, 'trabalhos-abertos'),
     guardarLista('produtos', {}, 'produtos:'),
     () => listarTodos('categorias-produtos', {}, signal, owner),
-    requisitar('/trabalhos?emAndamento=false&tamanho=12'), requisitar('/dashboard'),
+    async () => {
+      const { itens } = await requisitar('/trabalhos?emAndamento=false&tamanho=12')();
+      if (!signal.aborted) precarregarFotosRecentes(itens);
+    },
+    requisitar('/dashboard'),
     ...listas.map((rota) => requisitar('/' + rota + query({ tamanho: 12 }))),
     ...listas.filter((rota) => rota !== 'categorias-produtos' &&
       (rota.startsWith('categorias-') || rota === 'tipos-servicos' || rota === 'fornecedores'))

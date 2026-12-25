@@ -3,6 +3,7 @@ import { Download, FileText, Image, ImagePlus, Images, Trash2 } from 'lucide-rea
 import { api, baixar, dataBr, hoje, query } from './api.js';
 import { CampoData } from './campo-data.jsx';
 import { enviarAnexo, tiposFoto } from './envio-anexo.js';
+import { carregarFotoOriginal } from './fotos-trabalho.js';
 import { fases, rotulo } from './modelos.js';
 import { Cabecalho, Carregando, Dialogo, Etiqueta, Falha, Paginas, Selecao, Vazio, opcoes, opcoesRegistro, useArquivo, useDados, useListas } from './ui.jsx';
 
@@ -174,8 +175,8 @@ function Comparacao({ filtros, aoFechar }) {
   const { listas, erro: erroListas } = useListas(['projetos', 'pecas']);
   const fAntes = atual.antes || antes?.itens[0]?.id;
   const fDepois = atual.depois || depois?.itens[0]?.id;
-  const uAntes = useArquivo(fAntes);
-  const uDepois = useArquivo(fDepois);
+  const uAntes = useArquivo(fAntes, null, carregarFotoOriginal);
+  const uDepois = useArquivo(fDepois, null, carregarFotoOriginal);
   useEffect(() => { setAtual({}); }, [projetoId, pecaId]);
   return <Dialogo titulo="Comparar antes e depois" aoFechar={aoFechar} largo>
     <div className="formulario">
