@@ -101,6 +101,10 @@ svg { flex: 0 0 auto; }
 .breadcrumb strong { color: var(--texto); font-weight: 600; }
 .topo-icone { color: var(--muted) !important; }
 .conteudo { width: 100%; max-width: 1600px; margin-inline: auto; padding: 28px 29px 42px; outline: none; }
+.status-offline { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  margin-bottom: 14px; padding: 8px 12px; border: 1px solid var(--borda); border-radius: 8px;
+  color: var(--amarelo); background: var(--amarelo-fundo); font-size: .85rem; }
+.status-offline p { display: flex; flex-wrap: wrap; gap: 0 8px; }
 .cabecalho-pagina { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
 .cabecalho-pagina p { color: var(--muted); margin-top: 7px; font-size: .94rem; }
 .acoes-cabecalho, .barra-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

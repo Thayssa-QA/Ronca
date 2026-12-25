@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Camera, CarFront, Clock, Image, Images, Package, Play, Plus, Square, Upload, Wrench } from 'lucide-react';
-import { api, hoje, navegar, query } from './api.js';
+import { api, navegar, query } from './api.js';
 import { CalendarioAtividade } from './calendario-atividade.jsx';
-import { enviarAnexo, tiposFoto } from './envio-anexo.js';
+import { tiposFoto } from './envio-anexo.js';
 import { nomeRegistro } from './modelos.js';
+import { guardarTrabalho, trabalhoPendente } from './trabalhos-offline.js';
 import { Cabecalho, Carregando, Dialogo, Falha, Paginas, Selecao, Vazio, useArquivo, useDados, useListas } from './ui.jsx';
 
 const horario = new Intl.DateTimeFormat('pt-BR', {
@@ -26,8 +27,8 @@ function TempoTrabalho({ trabalho }) {
   return <span className="tempo-trabalho"><Clock size={14} aria-hidden="true" />{tempo}</span>;
 }
 
-function FotoTrabalho({ id, fase }) {
-  const url = useArquivo(id);
+function FotoTrabalho({ id, fase, arquivo }) {
+  const url = useArquivo(id, arquivo);
   return <figure className="foto-trabalho">
     <div>{url ? <img src={url} alt={`Foto do ${fase.toLowerCase()}`} loading="lazy" />
       : <span><Image size={23} aria-hidden="true" />{id ? 'Carregando foto' : 'Sem foto'}</span>}</div>
@@ -37,8 +38,8 @@ function FotoTrabalho({ id, fase }) {
 
 function FotosTrabalho({ trabalho }) {
   return <div className="par-fotos">
-    <FotoTrabalho id={trabalho.antesId} fase="Antes" />
-    <FotoTrabalho id={trabalho.depoisId} fase="Depois" />
+    <FotoTrabalho id={trabalho.antesId} arquivo={trabalho.arquivoAntes} fase="Antes" />
+    <FotoTrabalho id={trabalho.depoisId} arquivo={trabalho.arquivoDepois} fase="Depois" />
   </div>;
 }
 
@@ -46,6 +47,7 @@ function CartaoTrabalho({ trabalho, aoFinalizar, aoAbrir }) {
   return <article className="cartao trabalho-cartao">
     <header><div><h3>{trabalho.pecaNome}</h3>{trabalho.descricao && <p>{trabalho.descricao}</p>}</div>
       <TempoTrabalho trabalho={trabalho} /></header>
+    {trabalho.pendente && <span className="etiqueta atencao">Pendente de sincronização</span>}
     <FotosTrabalho trabalho={trabalho} />
     <footer><time dateTime={trabalho.iniciadoEm}>{horario.format(new Date(trabalho.iniciadoEm))}</time>
       {trabalho.finalizadoEm
@@ -89,7 +91,6 @@ function EditorTrabalho({ trabalho, pecas, projetos, pecaInicial, aoFechar, aoSa
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [chave] = useState(() => crypto.randomUUID());
-  const envio = useRef(null);
   const peca = disponiveis.get(pecaId);
   const fase = trabalho ? 'DEPOIS' : 'ANTES';
   const titulo = trabalho ? 'Finalizar trabalho' : 'Iniciar trabalho';
@@ -100,11 +101,8 @@ function EditorTrabalho({ trabalho, pecas, projetos, pecaInicial, aoFechar, aoSa
     setErro('');
     setSalvando(true);
     try {
-      const foto = arquivo ? await enviarAnexo(arquivo, { data: hoje(), fase,
-        pecaId: trabalho?.pecaId ?? peca.id, projetoId: trabalho?.projetoId ?? peca.projetoId }, envio) : null;
-      await api(trabalho ? `/trabalhos/${trabalho.id}/finalizar` : '/trabalhos', { method: 'POST',
-        body: trabalho ? { depoisId: foto?.id } : { pecaId: peca.id, descricao, antesId: foto?.id, chave } });
-      aoSalvar(trabalho ? 'Trabalho finalizado.' : 'Trabalho iniciado.');
+      await guardarTrabalho({ trabalho, peca, descricao, arquivo, chave });
+      aoSalvar(trabalho ? 'Finalização salva no aparelho.' : 'Início salvo no aparelho.');
     } catch (e) { setErro(e.message); }
     finally { setSalvando(false); }
   }
@@ -155,16 +153,24 @@ export function NovoCarro({ aoFechar, aoSalvar }) {
   </Dialogo>;
 }
 
-export function Restauracao({ inicio, parametros, revisao, atualizar, notificar }) {
+export function Restauracao({ inicio, parametros, revisao, atualizar, notificar, trabalhosOffline = [] }) {
   const [acao, setAcao] = useState(parametros.novo ? { tipo: 'iniciar' } : null);
   const [pagina, setPagina] = useState(0);
   const { listas, carregando, erro: erroListas } = useListas(['pecas', 'projetos'], revisao);
   const pecaId = parametros.pecaId;
   const abertas = useDados('/trabalhos' + query({ pecaId, emAndamento: true, tamanho: 100 }), revisao);
-  const historico = useDados('/trabalhos' + query({ pecaId, emAndamento: false, pagina, tamanho: inicio ? 3 : 12 }), revisao);
+  const tamanho = inicio ? 3 : 12;
+  const historico = useDados('/trabalhos' + query({ pecaId, emAndamento: false, pagina, tamanho }), revisao);
   const pecas = listas.pecas || [];
   const projetos = listas.projetos || [];
-  const andamento = abertas.dados?.itens || [];
+  const pendentes = trabalhosOffline.filter((t) => trabalhoPendente(t) && (!pecaId || String(t.pecaId) === pecaId))
+    .map((t) => ({ ...t, id: t.idServidor || t.chave, chaveLocal: t.chave, pendente: true }));
+  const idsPendentes = new Set(pendentes.map((t) => t.id));
+  const andamento = [...pendentes.filter((t) => !t.finalizadoEm),
+    ...(abertas.dados?.itens || []).filter((t) => !idsPendentes.has(t.id))];
+  const locaisFinalizados = pendentes.filter((t) => t.finalizadoEm).sort((a, b) => b.finalizadoEm.localeCompare(a.finalizadoEm));
+  const finalizados = [...(pagina === 0 ? locaisFinalizados : []),
+    ...(historico.dados?.itens || []).filter((t) => !idsPendentes.has(t.id))].slice(0, tamanho);
   const ocupadas = new Set(andamento.map((t) => t.pecaId));
   const disponiveis = pecas.filter((p) => (!pecaId || String(p.id) === pecaId) && !ocupadas.has(p.id));
   const selecionada = pecas.find((p) => String(p.id) === pecaId);
@@ -218,14 +224,14 @@ export function Restauracao({ inicio, parametros, revisao, atualizar, notificar 
       <div className="grade-trabalhos">{andamento.map((trabalho) =>
         <CartaoTrabalho key={trabalho.id} trabalho={trabalho} aoFinalizar={finalizar} />)}</div>
     </section>}
-    {(andamento.length > 0 || historico.dados?.itens.length > 0 || !inicio) && <section className="secao-trabalhos">
+    {(andamento.length > 0 || finalizados.length > 0 || !inicio) && <section className="secao-trabalhos">
       <header><h2>{inicio ? 'Últimos registros' : 'Trabalhos finalizados'}</h2>
         {inicio && <a href="#/trabalhos" className="botao simples">Ver histórico <ArrowRight size={16} /></a>}</header>
-      {historico.carregando ? <Carregando /> : historico.dados?.itens.length ? <>
-        <div className="grade-trabalhos">{historico.dados.itens.map((trabalho) =>
+      {finalizados.length ? <>
+        <div className="grade-trabalhos">{finalizados.map((trabalho) =>
           <CartaoTrabalho key={trabalho.id} trabalho={trabalho} aoAbrir={abrir} />)}</div>
-        {!inicio && <Paginas pagina={pagina} total={historico.dados.total} tamanho={12} aoMudar={setPagina} />}
-      </> : <div className="cartao"><Vazio icone={Images} titulo="Nenhum trabalho finalizado"
+        {!inicio && historico.dados && <Paginas pagina={pagina} total={historico.dados.total} tamanho={tamanho} aoMudar={setPagina} />}
+      </> : historico.carregando ? <Carregando /> : <div className="cartao"><Vazio icone={Images} titulo="Nenhum trabalho finalizado"
         detalhe={pecas.length ? 'Inicie um trabalho e registre uma foto de cada momento.' : 'Adicione uma peça para registrar a primeira restauração.'} />
         {!pecas.length && !carregando && <div className="vazio-acao"><a className="botao" href="#/pecas">Ir para peças</a></div>}</div>}
     </section>}
@@ -242,8 +248,8 @@ export function Restauracao({ inicio, parametros, revisao, atualizar, notificar 
         <a href={`#/galeria${query({ projetoId: atual.projetoId, pecaId: atual.pecaId })}`} className="botao"><Images size={17} />Ver todas as fotos da peça</a>
       </div>
     </Dialogo>}
-    {pronta && ['iniciar', 'finalizar'].includes(acao?.tipo) && (atual || podeIniciar) &&
+    {['iniciar', 'finalizar'].includes(acao?.tipo) && (atual || podeIniciar) &&
       <EditorTrabalho key={atual?.id || 'novo'} trabalho={atual} pecas={disponiveis} projetos={projetos} pecaInicial={pecaId}
-        aoFechar={fechar} aoSalvar={(mensagem) => { fechar(); setPagina(0); atualizar(); notificar(mensagem); }} />}
+        aoFechar={fechar} aoSalvar={(mensagem) => { fechar(); setPagina(0); notificar(mensagem); }} />}
   </>;
 }

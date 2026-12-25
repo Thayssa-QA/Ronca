@@ -1,11 +1,40 @@
+import { guardarLocal, lerLocal, limparLeituras, removerLeitura } from './armazenamento-offline.js';
+
+const perfilLocal = 'ronca-perfil-offline';
+export const eventoRedeApi = 'ronca-rede-api';
+let apiDisponivel = true;
+
+function informarRede(disponivel) {
+  if (apiDisponivel === disponivel) return;
+  apiDisponivel = disponivel;
+  window.dispatchEvent(new CustomEvent(eventoRedeApi, { detail: disponivel }));
+}
+
 export const sessao = {
   obter() {
-    try { return JSON.parse(sessionStorage.getItem('ronca-sessao')); }
+    try { return JSON.parse(sessionStorage.getItem('ronca-sessao') || sessionStorage.getItem(perfilLocal) || localStorage.getItem(perfilLocal)); }
     catch { return null; }
   },
   gravar(valor) {
-    if (valor) sessionStorage.setItem('ronca-sessao', JSON.stringify(valor));
-    else sessionStorage.removeItem('ronca-sessao');
+    if (valor) {
+      const perfil = JSON.stringify({ usuario: valor.usuario });
+      sessionStorage.setItem('ronca-sessao', JSON.stringify(valor));
+      sessionStorage.setItem(perfilLocal, perfil);
+      localStorage.setItem(perfilLocal, perfil);
+    } else {
+      const conta = this.obter()?.usuario.id;
+      sessionStorage.removeItem('ronca-sessao');
+      sessionStorage.setItem(perfilLocal, 'null');
+      try {
+        if (JSON.parse(localStorage.getItem(perfilLocal))?.usuario.id === conta) localStorage.removeItem(perfilLocal);
+      } catch { localStorage.removeItem(perfilLocal); }
+      if (conta) limparLeituras(String(conta)).catch(() => {});
+    }
+  },
+  expirar() {
+    const atual = this.obter();
+    if (atual) sessionStorage.setItem(perfilLocal, JSON.stringify({ usuario: atual.usuario }));
+    sessionStorage.removeItem('ronca-sessao');
   },
 };
 
@@ -14,8 +43,64 @@ export function query(params = {}) {
   return valores.length ? '?' + new URLSearchParams(valores).toString() : '';
 }
 
-export async function api(rota, { body, signal, method = 'GET', arquivo = false, chave } = {}) {
-  const token = sessao.obter()?.token;
+export class ErroRequisicao extends Error {
+  constructor(mensagem, status) {
+    super(mensagem);
+    this.status = status;
+  }
+}
+
+async function lerListaOffline(url, conta) {
+  const filtros = url.searchParams;
+  const pagina = Number(filtros.get('pagina') || 0);
+  const tamanho = Number(filtros.get('tamanho') || 20);
+  let itens;
+  if (url.pathname === '/api/produtos') {
+    const { dados } = await lerLocal('leituras', conta, 'produtos:' + (filtros.get('grupo') || '')) || {};
+    const q = filtros.get('q')?.trim().toLowerCase();
+    const categoriaId = filtros.get('categoriaId');
+    const fornecedorId = filtros.get('fornecedorId');
+    const baixo = filtros.get('baixo') === 'true';
+    const de = filtros.get('de');
+    const ate = filtros.get('ate');
+    itens = dados?.filter((item) =>
+      (!q || [item.nome, item.marca, item.unidade].some((valor) => valor?.toLowerCase().includes(q))) &&
+      (!categoriaId || String(item.categoriaId) === categoriaId) && (!fornecedorId || String(item.fornecedorId) === fornecedorId) &&
+      (!baixo || item.estoqueBaixo) && (!de || item.dataCompra >= de) && (!ate || (item.dataCompra && item.dataCompra <= ate)));
+  } else if (url.pathname === '/api/trabalhos' && filtros.get('emAndamento') === 'true') {
+    const { dados } = await lerLocal('leituras', conta, 'trabalhos-abertos') || {};
+    const pecaId = filtros.get('pecaId');
+    itens = dados?.filter((item) => !pecaId || String(item.pecaId) === pecaId);
+  }
+  if (itens) return { itens: itens.slice(pagina * tamanho, (pagina + 1) * tamanho), pagina, tamanho, total: itens.length };
+}
+
+export async function api(rota, { body, signal, method = 'GET', arquivo = false, chave, contaEsperada } = {}) {
+  const conta = sessao.obter();
+  const token = conta?.token;
+  const owner = conta?.usuario.id;
+  if (contaEsperada != null && (owner !== contaEsperada || !token)) throw new ErroRequisicao('Entre novamente para sincronizar.', 401);
+  const publica = rota.startsWith('/auth/') && rota !== '/auth/me';
+  const url = new URL('/api' + rota, window.location.origin);
+  if (url.searchParams.get('pagina') === '0') url.searchParams.delete('pagina');
+  url.searchParams.sort();
+  const chaveLocal = url.pathname + url.search;
+  const cacheavel = method === 'GET' && (!arquivo || rota.startsWith('/anexos/')) && (owner || rota === '/auth/configuracao');
+  const donoCache = owner && !publica ? String(owner) : 'publico';
+  const lerCache = async () => {
+    const entrada = cacheavel && await lerLocal('leituras', donoCache, chaveLocal).catch(() => null);
+    const dados = entrada?.dados ?? (cacheavel && !arquivo ? await lerListaOffline(url, donoCache).catch(() => null) : null);
+    signal?.throwIfAborted();
+    if (dados != null) return dados;
+    throw new ErroRequisicao(method === 'GET' ? 'Abra esta tela com conexão para disponibilizar os dados offline.'
+      : 'Esta operação precisa de conexão.', 0);
+  };
+  if (conta && !token && !publica) {
+    if (method === 'GET') return lerCache();
+    throw new ErroRequisicao('Entre novamente para enviar alterações ao servidor.', 401);
+  }
+  if (navigator.onLine === false) return lerCache();
+
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
   if (chave) headers['Idempotency-Key'] = chave;
   let conteudo = body;
@@ -23,23 +108,41 @@ export async function api(rota, { body, signal, method = 'GET', arquivo = false,
     headers['Content-Type'] = 'application/json';
     conteudo = JSON.stringify(body);
   }
-  const resposta = await fetch('/api' + rota, { method, headers, body: conteudo, signal });
+  let resposta;
+  try {
+    resposta = await fetch(url, { method, headers, body: conteudo, signal });
+  } catch (erro) {
+    if (signal?.aborted) throw erro;
+    informarRede(false);
+    return lerCache();
+  }
+  const indisponivel = [502, 503, 504].includes(resposta.status);
+  informarRede(!indisponivel);
+  if (method === 'GET' && indisponivel) {
+    return lerCache().catch((erro) => {
+      if (erro.status !== 0) throw erro;
+      throw new ErroRequisicao('Servidor indisponível. Esta tela ainda não está disponível offline.', resposta.status);
+    });
+  }
   if (!resposta.ok) {
     const erro = await resposta.json().catch(() => ({}));
-    if (resposta.status === 401 && token && rota !== '/auth/login') {
+    if (resposta.status === 401 && token && !publica && sessao.obter()?.token === token) {
       window.dispatchEvent(new Event('ronca-sessao-expirada'));
     }
-    throw new Error(erro.mensagem || (resposta.status === 404 ? 'Registro não encontrado.' : 'Não foi possível concluir a operação.'));
+    if (cacheavel && [403, 404].includes(resposta.status)) await removerLeitura(donoCache, chaveLocal).catch(() => {});
+    throw new ErroRequisicao(erro.mensagem || (resposta.status === 404 ? 'Registro não encontrado.' : 'Não foi possível concluir a operação.'), resposta.status);
   }
-  if (arquivo) return resposta.blob();
-  if (resposta.status === 204) return null;
-  return resposta.json();
+  const dados = arquivo ? await resposta.blob() : resposta.status === 204 ? null : await resposta.json();
+  if (cacheavel && (publica || sessao.obter()?.token === token)) {
+    await guardarLocal('leituras', { conta: donoCache, chave: chaveLocal, dados }).catch(() => {});
+  }
+  return dados;
 }
 
-export async function listarTodos(rota, filtros = {}, signal) {
+export async function listarTodos(rota, filtros = {}, signal, contaEsperada) {
   const itens = [];
   for (let pagina = 0; ; pagina++) {
-    const lote = await api('/' + rota + query({ ...filtros, pagina, tamanho: 100 }), { signal });
+    const lote = await api('/' + rota + query({ ...filtros, pagina, tamanho: 100 }), { signal, contaEsperada });
     itens.push(...lote.itens);
     if (!lote.itens.length || itens.length >= lote.total) return itens;
   }

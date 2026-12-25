@@ -70,34 +70,46 @@ async function apresentar(tx, owner, trabalho) {
   return paraJson(item);
 }
 
+function horarioInformado(valor) {
+  if (valor == null) return null;
+  const data = new Date(typeof valor === 'string' ? valor : NaN);
+  if (!Number.isFinite(data.valueOf()) || data.toISOString() !== valor || !/^\d{4}-/.test(valor) || valor.startsWith('0000')) {
+    invalido('Horário do trabalho inválido.');
+  }
+  return data;
+}
+
 export async function iniciarTrabalho(owner, corpo) {
   const pecaId = id(corpo.pecaId, 'Peça');
   const antesId = corpo.antesId == null ? null : id(corpo.antesId, 'Foto');
   const descricao = corpo.descricao ?? '';
   const chave = corpo.chave;
+  const iniciadoEm = horarioInformado(corpo.iniciadoEm);
   if (typeof descricao !== 'string' || descricao.length > 255) invalido('Descreva o trabalho em até 255 caracteres.');
   if (typeof chave !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(chave)) invalido('Identificador do trabalho inválido.');
   return banco().begin(async (tx) => {
     await bloquear(tx, owner);
     const tab = tabela(tx, 'trabalhos');
-    const [anterior] = await tx`SELECT id, peca_id, antes_id, descricao FROM ${tab} WHERE owner_id = ${owner} AND chave = ${chave}`;
+    const [anterior] = await tx`SELECT id, peca_id, antes_id, descricao, iniciado_em FROM ${tab} WHERE owner_id = ${owner} AND chave = ${chave}`;
     const texto = descricao.trim() || null;
     if (anterior) {
       if (anterior.peca_id !== pecaId || anterior.antes_id !== antesId || anterior.descricao !== texto) conflito('O registro de início já foi usado.');
+      if (iniciadoEm && +anterior.iniciado_em !== +iniciadoEm) conflito('O horário do início já foi registrado.');
       return apresentar(tx, owner, anterior.id);
     }
     await obter(tx, 'pecas', owner, pecaId);
     const [aberto] = await tx`SELECT id FROM ${tab} WHERE owner_id = ${owner} AND peca_id = ${pecaId} AND finalizado_em IS NULL`;
     if (aberto) conflito('Já há um trabalho em andamento nesta peça.');
     await validarFoto(tx, owner, antesId, pecaId, 'ANTES');
-    const [registro] = await tx`INSERT INTO ${tab} (owner_id, peca_id, antes_id, descricao, chave)
-      VALUES (${owner}, ${pecaId}, ${antesId}, ${texto}, ${chave}) RETURNING id`;
+    const [registro] = await tx`INSERT INTO ${tab} (owner_id, peca_id, antes_id, descricao, chave, iniciado_em)
+      VALUES (${owner}, ${pecaId}, ${antesId}, ${texto}, ${chave}, COALESCE(${iniciadoEm}::timestamptz, now())) RETURNING id`;
     return apresentar(tx, owner, registro.id);
   });
 }
 
 export async function finalizarTrabalho(owner, trabalhoId, corpo) {
   const depoisId = corpo.depoisId == null ? null : id(corpo.depoisId, 'Foto');
+  const finalizadoEm = horarioInformado(corpo.finalizadoEm);
   return banco().begin(async (tx) => {
     await bloquear(tx, owner);
     const tab = tabela(tx, 'trabalhos');
@@ -105,10 +117,13 @@ export async function finalizarTrabalho(owner, trabalhoId, corpo) {
     if (!trabalho) ausente();
     if (trabalho.finalizado_em) {
       if (trabalho.depois_id !== depoisId) conflito('Este trabalho já foi finalizado.');
+      if (finalizadoEm && +trabalho.finalizado_em !== +finalizadoEm) conflito('O horário do fim já foi registrado.');
       return apresentar(tx, owner, trabalhoId);
     }
+    if (finalizadoEm && finalizadoEm < trabalho.iniciado_em) invalido('O fim deve ser posterior ou igual ao início.');
     await validarFoto(tx, owner, depoisId, trabalho.peca_id, 'DEPOIS');
-    await tx`UPDATE ${tab} SET finalizado_em = GREATEST(iniciado_em, clock_timestamp()), depois_id = ${depoisId} WHERE id = ${trabalhoId}`;
+    await tx`UPDATE ${tab} SET finalizado_em = COALESCE(${finalizadoEm}::timestamptz, GREATEST(iniciado_em, clock_timestamp())),
+      depois_id = ${depoisId} WHERE id = ${trabalhoId}`;
     return apresentar(tx, owner, trabalhoId);
   });
 }

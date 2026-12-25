@@ -4,14 +4,16 @@ import {
   BookOpen, CarFront, ChartNoAxesColumnIncreasing, ChevronRight, CircleDollarSign, ClipboardList,
   Gauge, Images, LogOut, Menu, Moon, Package, Settings, Sun, Truck, Wrench, X,
 } from 'lucide-react';
-import { sessao } from './api.js';
+import { eventoRedeApi, sessao } from './api.js';
 import { Dashboard } from './dashboard.jsx';
 import { Galeria } from './galeria.jsx';
 import { modelos } from './modelos.js';
 import { Planejamento } from './planejamento.jsx';
+import { prepararOffline } from './preparar-offline.js';
 import { Registros } from './registros.jsx';
 import { Restauracao } from './restauracao.jsx';
 import { Configuracoes, Entrar, Relatorios } from './telas.jsx';
+import { eventoTrabalhosLocais, sincronizarTrabalhos, trabalhoPendente, trabalhosLocais } from './trabalhos-offline.js';
 import { Abas, Cabecalho, Marca } from './ui.jsx';
 import './style.css';
 
@@ -55,17 +57,75 @@ function App() {
   const [menu, setMenu] = useState(false);
   const [revisao, setRevisao] = useState(0);
   const [mensagem, setMensagem] = useState('');
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [apiOnline, setApiOnline] = useState(true);
+  const [entrando, setEntrando] = useState(false);
+  const [trabalhosOffline, setTrabalhosOffline] = useState([]);
+  const contaId = conta?.usuario.id;
+  const token = conta?.token;
 
   useEffect(() => {
+    const atual = sessao.obter();
+    if (atual?.token) sessao.gravar(atual);
     const mudou = () => {
       setRota(lerRota()); setMenu(false);
       window.scrollTo(0, 0);
     };
-    const expirado = () => { setExpirou(true); setConta(null); sessao.gravar(null); };
+    const expirado = () => { setExpirou(true); sessao.expirar(); setConta(sessao.obter()); };
     window.addEventListener('hashchange', mudou);
     window.addEventListener('ronca-sessao-expirada', expirado);
     return () => { window.removeEventListener('hashchange', mudou); window.removeEventListener('ronca-sessao-expirada', expirado); };
   }, []);
+
+  useEffect(() => {
+    const voltou = () => { setOnline(true); setRevisao((n) => n + 1); };
+    const caiu = () => setOnline(false);
+    const redeApi = (evento) => setApiOnline(evento.detail);
+    window.addEventListener('online', voltou);
+    window.addEventListener('offline', caiu);
+    window.addEventListener(eventoRedeApi, redeApi);
+    return () => {
+      window.removeEventListener('online', voltou);
+      window.removeEventListener('offline', caiu);
+      window.removeEventListener(eventoRedeApi, redeApi);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!contaId) return;
+    const controle = new AbortController();
+    async function ler() {
+      const locais = await trabalhosLocais(contaId).catch(() => []);
+      if (!controle.signal.aborted) setTrabalhosOffline(locais);
+    }
+    async function enviar() {
+      await ler();
+      if (!token || !navigator.onLine || controle.signal.aborted) return;
+      const total = await sincronizarTrabalhos(contaId).catch(() => 0);
+      if (!controle.signal.aborted && total) setRevisao((n) => n + 1);
+      await ler();
+    }
+    const aoVoltar = () => { if (!document.hidden) enviar(); };
+    window.addEventListener(eventoTrabalhosLocais, enviar);
+    window.addEventListener('online', enviar);
+    document.addEventListener('visibilitychange', aoVoltar);
+    const intervalo = setInterval(aoVoltar, 30_000);
+    enviar();
+    return () => {
+      controle.abort();
+      clearInterval(intervalo);
+      window.removeEventListener(eventoTrabalhosLocais, enviar);
+      window.removeEventListener('online', enviar);
+      document.removeEventListener('visibilitychange', aoVoltar);
+    };
+  }, [contaId, token]);
+
+  useEffect(() => {
+    if (!contaId || !token || !online) return;
+    const controle = new AbortController();
+    const espera = setTimeout(() => prepararOffline(contaId, controle.signal), 750);
+    return () => { clearTimeout(espera); controle.abort(); };
+  }, [contaId, token, online]);
 
   useEffect(() => {
     document.documentElement.dataset.tema = tema;
@@ -78,16 +138,26 @@ function App() {
     return () => clearTimeout(t);
   }, [mensagem]);
 
-  if (!conta) return <Entrar expirou={expirou} aoEntrar={(s) => {
-    sessao.gravar(s); setConta(s); setExpirou(false);
+  if (!conta || entrando) return <Entrar expirou={expirou} aoVoltar={conta && (() => setEntrando(false))} aoEntrar={(s) => {
+    sessao.gravar(s); setTrabalhosOffline([]); setConta(s); setEntrando(false); setExpirou(false); setRevisao((n) => n + 1);
   }} />;
 
   function sair() {
     sessao.gravar(null);
     setConta(null);
+    setTrabalhosOffline([]);
     setMenu(false);
   }
 
+  async function tentarSincronizar() {
+    const total = await sincronizarTrabalhos(contaId, true).catch(() => 0);
+    if (sessao.obter()?.usuario.id !== contaId) return;
+    if (total) setRevisao((n) => n + 1);
+    setTrabalhosOffline(await trabalhosLocais(contaId).catch(() => []));
+  }
+
+  const pendentes = trabalhosOffline.filter(trabalhoPendente);
+  const falhaEnvio = pendentes.find((t) => t.erro)?.erro;
   const pagina = rota.rota;
   const pai = pais[pagina] || pagina;
   const nomePagina = itensMenu[pai] || 'Dashboard';
@@ -130,10 +200,18 @@ function App() {
         </div>
       </header>
       <main className="conteudo" id="conteudo" tabIndex={-1} key={rota.chave}>
+        {(!online || !apiOnline || !token || pendentes.length > 0) && <div className="status-offline">
+          <p role="status">{!online ? 'Sem conexão · usando dados do aparelho.' : !apiOnline ? 'Servidor indisponível · usando dados do aparelho.'
+            : !token ? 'Entre novamente para atualizar e sincronizar.' : ''}
+            {pendentes.length > 0 && <span>{pendentes.length === 1 ? '1 trabalho pendente' : `${pendentes.length} trabalhos pendentes`}.
+              {falhaEnvio && ` ${falhaEnvio}`}</span>}</p>
+          {online && !token && <button type="button" className="botao" onClick={() => setEntrando(true)}>Entrar</button>}
+          {online && token && pendentes.length > 0 && <button type="button" className="botao" onClick={tentarSincronizar}>Sincronizar</button>}
+        </div>}
         {pagina === 'dashboard' && <Dashboard {...props} />}
         {pagina === 'galeria' && <Galeria {...props} />}
         {pagina === 'relatorios' && <Relatorios {...props} />}
-        {['inicio', 'trabalhos'].includes(pagina) && <Restauracao inicio={pagina === 'inicio'} {...props} />}
+        {['inicio', 'trabalhos'].includes(pagina) && <Restauracao inicio={pagina === 'inicio'} trabalhosOffline={trabalhosOffline} {...props} />}
         {!['dashboard', 'galeria', 'relatorios', 'inicio', 'trabalhos'].includes(pagina) && <>
           <Cabecalho titulo={pagina === pai ? nomePagina : nomeSubpagina || modelos[pagina]?.titulo}
             descricao={pagina === 'planejamento' ? 'Organize o trabalho da oficina, acompanhe dependências e controle prazos.'
@@ -154,4 +232,5 @@ function App() {
   </div>;
 }
 
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 createRoot(document.getElementById('root')).render(<App />);

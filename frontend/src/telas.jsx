@@ -6,7 +6,7 @@ import { Cabecalho, Cartao, Falha, Marca, Selecao, useDados } from './ui.jsx';
 import { FiltrosPainel } from './dashboard.jsx';
 import { rotulo } from './modelos.js';
 
-export function Entrar({ aoEntrar, expirou }) {
+export function Entrar({ aoEntrar, aoVoltar, expirou }) {
   const config = useDados('/auth/configuracao');
   const [cadastro, setCadastro] = useState(false);
   const [nome, setNome] = useState('');
@@ -45,6 +45,7 @@ export function Entrar({ aoEntrar, expirou }) {
           <button type="submit" className="botao primario" disabled={processando}>{processando ? 'Validando…' : cadastro ? 'Criar conta' : 'Entrar'}</button>
         </form>
         <div className="login-atalhos">
+          {aoVoltar && <button type="button" className="botao simples" onClick={aoVoltar}>Voltar aos dados locais</button>}
           {config.dados?.cadastro && <button type="button" className="botao simples" onClick={() => { setCadastro(!cadastro); setErro(''); }}>
             {cadastro ? 'Já tenho conta' : 'Criar uma conta'}</button>}
           {config.dados?.demo && !cadastro && <button type="button" className="botao simples" onClick={() => setEmail('demo@ronca.local')}>

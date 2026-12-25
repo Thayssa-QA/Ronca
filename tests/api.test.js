@@ -486,4 +486,31 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     assert.equal((await json('produtos?grupo=lixas', { token: outro.token })).total, 0);
     await json('produtos?grupo=invalido', { token }, 400);
   });
+
+  await t.test('sincroniza trabalho com horários offline e recupera o envio da foto', async () => {
+    const chaveEnvio = randomUUID();
+    const metadados = { chaveEnvio, projetoId: projeto.id, pecaId: peca.id, fase: 'ANTES', data: '2024-01-05',
+      nome: 'antes.jpg', tamanho: jpg.length, tipo: 'image/jpeg' };
+    const autorizar = () => cadastro('anexos/envios', metadados);
+    const upload = await autorizar();
+    assert.equal((await fetch(upload.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: jpg })).status, 200);
+    const retomado = await autorizar();
+    assert.equal(retomado.enviado, true);
+    const foto = await cadastro('anexos', { ticket: retomado.ticket });
+    assert.deepEqual((await autorizar()).anexo, foto);
+    await json('anexos/envios', { method: 'POST', body: { ...metadados, nome: 'outra.jpg' }, token }, 409);
+
+    const iniciadoEm = '2024-01-05T13:50:00.000Z';
+    const finalizadoEm = '2024-01-05T15:00:00.000Z';
+    const corpo = { pecaId: peca.id, chave: randomUUID(), antesId: foto.id, iniciadoEm };
+    await json('trabalhos', { method: 'POST', body: { ...corpo, iniciadoEm: 'sem horário' }, token }, 400);
+    const trabalho = await cadastro('trabalhos', corpo);
+    assert.equal(trabalho.iniciadoEm, iniciadoEm);
+    assert.equal((await cadastro('trabalhos', corpo)).id, trabalho.id);
+    const finalizar = (body, status = 200) => json(`trabalhos/${trabalho.id}/finalizar`, { method: 'POST', body, token }, status);
+    await finalizar({ finalizadoEm: '2024-01-05T13:49:00.000Z' }, 400);
+    const finalizado = await finalizar({ finalizadoEm });
+    assert.equal(finalizado.finalizadoEm, finalizadoEm);
+    assert.deepEqual(await finalizar({ finalizadoEm }), finalizado);
+  });
 });

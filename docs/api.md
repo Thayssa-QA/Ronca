@@ -72,6 +72,8 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 `POST /api/trabalhos/{id}/finalizar` aceita `depoisId` opcional de uma foto da peça na fase `DEPOIS` e registra o horário de término. `GET /api/trabalhos` lista os trabalhos com os filtros `pecaId` e `emAndamento`, e retorna os horários em `iniciadoEm` e `finalizadoEm`. Os IDs das duas fotos dão acesso aos arquivos pelas rotas de anexos.
 
+Para sincronizar trabalhos feitos offline, o início aceita `iniciadoEm` e a finalização aceita `finalizadoEm` no formato UTC de `Date.toISOString()`. Para repetir o envio de uma foto, informe o mesmo UUID em `chaveEnvio` em `POST /api/anexos/envios`. Se a foto já tiver sido registrada com os mesmos metadados, a resposta contém `anexo`.
+
 `GET /api/trabalhos/calendario` retorna `inicio`, `fim`, `anoAtual`, `primeiroAno` e `dias` para a conta autenticada. Cada dia com registros contém `data`, a contagem de `trabalhos` iniciados no fuso America/Recife e a de registros ativos no `diario`. Use `ano=AAAA` para consultar um ano civil. A consulta padrão cobre os últimos 365 dias.
 
 ## Estoque

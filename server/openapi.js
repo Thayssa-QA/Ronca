@@ -18,6 +18,8 @@ function rotaEscrita(summary, schema, status = 201) {
 function objeto(propriedades) { return { type: 'object', properties: propriedades }; }
 
 const texto = { type: 'string' };
+const uuid = { type: 'string', format: 'uuid' };
+const horario = { type: 'string', format: 'date-time' };
 const decimalNota = { oneOf: [formato.moeda, texto] };
 const quantidadeUtilizada = { oneOf: [formato.quantidade, texto] };
 const produtoUtilizado = {
@@ -48,7 +50,7 @@ export function openapi() {
         parameters: ['pecaId', 'emAndamento', 'pagina', 'tamanho'].map((name) => ({ in: 'query', name,
           schema: name === 'emAndamento' ? formato.booleano : formato.inteiro })), responses: { 200: resposta('Página de trabalhos') } },
       post: rotaEscrita('Iniciar trabalho em uma peça', {
-        ...objeto({ pecaId: formato.id, antesId: formato.id, descricao: texto, chave: { type: 'string', format: 'uuid' } }),
+        ...objeto({ pecaId: formato.id, antesId: formato.id, descricao: texto, chave: uuid, iniciadoEm: horario }),
         required: ['pecaId', 'chave'],
       }),
     },
@@ -60,11 +62,11 @@ export function openapi() {
     },
     '/api/trabalhos/{id}/finalizar': {
       parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }],
-      post: rotaEscrita('Finalizar trabalho em uma peça', objeto({ depoisId: formato.id }), 200),
+      post: rotaEscrita('Finalizar trabalho em uma peça', objeto({ depoisId: formato.id, finalizadoEm: horario }), 200),
     },
     '/api/anexos/envios': { post: rotaEscrita('Obter um endereço assinado para envio de anexo', objeto({
       projetoId: formato.id, pecaId: formato.id, etapaId: formato.id, atividadeId: formato.id, despesaId: formato.id,
-      nome: { type: 'string' }, fase: { type: 'string' }, data: formato.data, tipo: { type: 'string' }, tamanho: formato.id,
+      nome: { type: 'string' }, fase: { type: 'string' }, data: formato.data, tipo: { type: 'string' }, tamanho: formato.id, chaveEnvio: uuid,
     })) },
     '/api/anexos/{id}/arquivo': { get: { summary: 'Baixar arquivo por endereço assinado', security: seg,
       parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }], responses: { 302: resposta('Redirecionamento assinado') } } },

@@ -53,7 +53,13 @@ Para ativar os dados fictícios em um ambiente de demonstração, defina `RONCA_
 
 ## Instalar o Ronca como aplicativo
 
-Abra o site publicado em HTTPS. No Chrome ou Edge, use a opção de instalação do navegador. No iPhone, abra o menu de compartilhamento do Safari, toque em **Adicionar à Tela de Início** e ative **Abrir como App da Web**, quando disponível. O Ronca abre em uma janela própria e usa a conexão com o servidor para acessar os registros. [Instalação pelo navegador](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable#installation_from_browser_ui) · [Instalação pelo Safari no iPhone](https://support.apple.com/pt-br/guide/iphone/iphea86e5236/ios)
+Abra o site publicado em HTTPS. No Chrome ou Edge, use a opção de instalação do navegador. No iPhone, abra o menu de compartilhamento do Safari, toque em **Adicionar à Tela de Início** e ative **Abrir como App da Web**, quando disponível. [Instalação pelo navegador](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable#installation_from_browser_ui) · [Instalação pelo Safari no iPhone](https://support.apple.com/pt-br/guide/iphone/iphea86e5236/ios)
+
+### Usar sem conexão
+
+Abra o Ronca com conexão e entre na sua conta no aparelho em que pretende usá-lo offline. A versão publicada guarda a interface, as listas principais e os dados e fotos consultados. Em **Produtos**, você pode alternar as abas e pesquisar no estoque guardado.
+
+Em **Início** ou **Antes e depois**, você pode iniciar e finalizar trabalhos offline. Os horários e as fotos ficam no aparelho até serem enviados. Quando a conexão voltar, abra o Ronca para sincronizar. Se a sessão tiver expirado, entre na mesma conta para retomar o envio. Alterações de estoque, cadastros e exportação de relatórios precisam de conexão. Limpar os dados do site no navegador remove inclusive os trabalhos que ainda aguardam envio.
 
 ## Importar itens de uma nota fiscal
 

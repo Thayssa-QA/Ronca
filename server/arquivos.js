@@ -37,14 +37,32 @@ function validarMetadados(corpo) {
   return { ...result, nome: nome || 'anexo' };
 }
 
+function anexoRepetido(anterior, metadados) {
+  if (Object.entries(metadados).some(([campo, valor]) => anterior[campo] !== valor)) {
+    throw new ErroApi(409, 'Este identificador já foi usado para outro anexo.');
+  }
+  return dto('anexos', anterior);
+}
+
 export async function autorizarEnvio(owner, corpo) {
-  const metadados = validarMetadados(corpo);
+  const { chaveEnvio, ...entrada } = corpo;
+  if (chaveEnvio != null && (typeof chaveEnvio !== 'string' || !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(chaveEnvio))) {
+    invalido('Identificador do arquivo inválido.');
+  }
+  const metadados = validarMetadados(entrada);
   await validarVinculos(banco(), 'anexos', owner, metadados);
-  const chave = randomUUID();
-  const { data, error } = await armazenamento().createSignedUploadUrl(caminho(owner, chave));
-  if (error || !data?.signedUrl) throw new ErroApi(502, 'O Supabase não autorizou o envio. Confira o bucket de anexos.');
+  const chave = chaveEnvio ?? randomUUID();
+  if (chaveEnvio) {
+    const anterior = await porChave(banco(), owner, chave);
+    if (anterior) return { anexo: anexoRepetido(anterior, metadados) };
+  }
   const ticket = await new SignJWT({ chave, metadados }).setProtectedHeader({ alg: 'HS256' })
     .setIssuer(emissor).setSubject(String(owner)).setExpirationTime('2h').sign(chaveJwt());
+  const objeto = caminho(owner, chave);
+  const storage = armazenamento();
+  if (chaveEnvio && (await storage.info(objeto)).data) return { enviado: true, ticket };
+  const { data, error } = await storage.createSignedUploadUrl(objeto);
+  if (error || !data?.signedUrl) throw new ErroApi(502, 'O Supabase não autorizou o envio. Confira o bucket de anexos.');
   return { url: data.signedUrl, ticket };
 }
 
@@ -107,12 +125,12 @@ async function porChave(tx, owner, chave) {
 export async function concluirEnvio(owner, corpo) {
   const { chave, metadados } = await lerTicket(owner, corpo.ticket);
   const anterior = await porChave(banco(), owner, chave);
-  if (anterior) return dto('anexos', anterior);
+  if (anterior) return anexoRepetido(anterior, metadados);
   await validarObjeto(caminho(owner, chave), metadados);
   return banco().begin(async (tx) => {
     await bloquear(tx, owner);
     const existente = await porChave(tx, owner, chave);
-    if (existente) return dto('anexos', existente);
+    if (existente) return anexoRepetido(existente, metadados);
     await validarVinculos(tx, 'anexos', owner, metadados);
     const anexo = await inserir(tx, 'anexos', { ...metadados, ownerId: owner, chave });
     await auditar(tx, owner, 'ENVIAR', 'anexos', anexo.id);
