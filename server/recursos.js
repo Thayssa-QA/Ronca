@@ -1,3 +1,10 @@
+export const padraoWd40 = String.raw`\mwd[-‐‑–—[:space:]]*40\M`;
+export const gruposProdutos = {
+  limpeza: String.raw`${padraoWd40}|\m(limpeza|th?[ií]nners?|t[ií]ners?|diluentes?|solventes?|desengraxantes?|desengordurantes?|detergentes?|lubrificantes?|desengripantes?)\M`,
+  lixas: String.raw`\m(lixas?|lixamento|abrasivos?)\M`,
+  pintura: String.raw`\m(tintas?|pintura|primers?|prim[aá]rios?|verniz(es)?|esmaltes?|selador(es)?)\M`,
+};
+
 // Mapeia o contrato JSON para as tabelas das migrations PostgreSQL.
 export const recursos = {
   'veiculos': { tabela: 'veiculos', busca: 'marca modelo placa', data: 'dataAquisicao',

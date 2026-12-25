@@ -242,6 +242,8 @@ progress::-moz-progress-bar { background: var(--preenchimento); border-radius: 9
 .abas a { display: inline-flex; align-items: center; height: 40px; white-space: nowrap; padding-inline: 11px; border-bottom: 2px solid transparent; color: var(--muted); font-size: .89rem; font-weight: 640; }
 .abas a:hover, .abas a[aria-current="page"] { color: var(--laranja); }
 .abas a[aria-current="page"] { border-bottom-color: var(--laranja); }
+.abas-produtos { display: grid; grid-template-columns: repeat(4, max-content); gap: 6px; padding: 14px 14px 0; }
+.abas-produtos .botao { min-height: 44px; padding: 6px 12px; line-height: 1.2; text-align: center; white-space: normal; }
 .tabela-cartao { overflow: hidden; }
 .barra-tabela { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 9px; padding: 14px; }
 .busca { display: flex; align-items: center; gap: 8px; width: min(100%, 310px); min-height: 37px; background: var(--fundo); border: 1px solid var(--borda); border-radius: 8px; padding: 0 10px; color: var(--muted); }
@@ -535,6 +537,7 @@ tbody tr:hover { background: color-mix(in srgb, var(--superficie-2) 45%, transpa
 }
 @media (max-width: 610px) {
   .conteudo, .topbar { padding-inline: 12px; }
+  .abas-produtos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cabecalho-pagina { align-items: flex-start; flex-direction: column; margin-bottom: 15px; }
   .cabecalho-pagina p { font-size: .88rem; }
   .destaque-texto { padding: 14px; }

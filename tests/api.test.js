@@ -453,4 +453,37 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     assert.equal((Date.parse(atual.fim) - Date.parse(atual.inicio)) / 86400000, 364);
     assert.ok(atual.dias.every((dia) => dia.data >= atual.inicio && dia.data <= atual.fim));
   });
+
+  await t.test('filtra grupos de produtos existentes antes de paginar o estoque', async () => {
+    const categorias = (await json('categorias-produtos', { token })).itens;
+    const categoria = (nome) => categorias.find((item) => item.nome === nome).id;
+    const cadastrar = (nome, campos = {}) => cadastro('produtos', { nome, unidade: 'Unidade', ...campos });
+    const tinta = await cadastrar('Tinta PU azul');
+    const primer = await cadastrar('Primer epóxi');
+    const pigmento = await cadastrar('Composto vermelho', { categoriaId: categoria('Tintas e primários') });
+    const lixa = await cadastrar('Lixa 400 folha');
+    const disco = await cadastrar('Disco 400', { categoriaId: categoria('Abrasivos') });
+    const thinner = await cadastrar('Thinner para primer', { categoriaId: categoria('Tintas e primários') });
+    const tinner = await cadastrar('Tinners 5 L');
+    const wd40 = await cadastrar('WD40');
+    const multiuso = await cadastrar('Multiuso', { marca: 'WD-40' });
+    const limpeza = await cadastrar('Sabão neutro', { categoriaId: categoria('Limpeza') });
+    const outros = await cadastrar('Arame');
+    const ids = new Set([tinta, primer, pigmento, lixa, disco, thinner, tinner, wd40, multiuso, limpeza, outros].map(({ id }) => id));
+    const ordenar = (ids) => ids.sort((a, b) => a - b);
+    const grupos = { pintura: [tinta, primer, pigmento], lixas: [lixa, disco], limpeza: [thinner, tinner, wd40, multiuso, limpeza] };
+    const todos = await json('produtos?tamanho=100', { token });
+    assert.deepEqual(ordenar(todos.itens.map(({ id }) => id).filter((id) => ids.has(id))), ordenar([...ids]));
+    for (const [grupo, esperados] of Object.entries(grupos)) {
+      const { itens } = await json(`produtos?grupo=${grupo}&tamanho=100`, { token, rewrite: true });
+      assert.deepEqual(ordenar(itens.map(({ id }) => id).filter((id) => ids.has(id))), ordenar(esperados.map(({ id }) => id)));
+    }
+    const primeira = await json('produtos?grupo=lixas&q=400&tamanho=1', { token });
+    const segunda = await json('produtos?grupo=lixas&q=400&tamanho=1&pagina=1', { token });
+    assert.equal(primeira.total, 2);
+    assert.deepEqual([primeira.itens[0].id, segunda.itens[0].id], [disco.id, lixa.id]);
+    assert.equal((await json('produtos?grupo=lixas&baixo=true&categoriaId=' + disco.categoriaId, { token })).total, 1);
+    assert.equal((await json('produtos?grupo=lixas', { token: outro.token })).total, 0);
+    await json('produtos?grupo=invalido', { token }, 400);
+  });
 });

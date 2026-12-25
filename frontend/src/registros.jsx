@@ -31,6 +31,7 @@ const camposEssenciais = {
 };
 const inventario = { pecas: CarFront, ferramentas: Wrench, produtos: Package };
 const estoqueInicial = { chave: 'estoqueInicial', tipo: 'quantidade', label: 'Quantidade que você tem', inicial: 0 };
+const abasProdutos = [['', 'Todos'], ['pintura', 'Tintas e primers'], ['lixas', 'Lixas'], ['limpeza', 'Limpeza, thinner e WD-40']];
 
 function campoDo(modelo, chave) {
   return [...modelo.campos, ...(modelo.extras || [])].find((c) => c.chave === chave) || filtrosExtras[chave];
@@ -222,6 +223,7 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
   const [filtros, setFiltros] = useState(() => Object.fromEntries([...Object.entries(parametros)].filter(([k]) => k !== 'registro' && k !== 'novo')));
   const [busca, setBusca] = useState(filtros.q || '');
   const [pagina, setPagina] = useState(0);
+  const [grupoProduto, setGrupoProduto] = useState('');
   const [avancados, setAvancados] = useState(Object.keys(filtros).length > 0);
   const [visao, setVisao] = useState(rota === 'atividades' ? 'linha' : 'tabela');
   const [modal, setModal] = useState(parametros.novo ? { tipo: 'novo' } : null);
@@ -230,7 +232,7 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
   const [agindo, setAgindo] = useState(false);
   const colunas = modelo.colunas.map((chave) => campoDo(modelo, chave));
   const camposFiltro = (modelo.filtros || []).map((chave) => campoDo(modelo, chave));
-  const dados = useDados(`/${rota}${query({ ...filtros, pagina, tamanho: 12 })}`, revisao);
+  const dados = useDados(`/${rota}${query({ ...filtros, grupo: grupoProduto, pagina, tamanho: 12 })}`, revisao);
   const item = useDados(detalheId ? `/${rota}/${detalheId}` : null, revisao);
   const { listas, erro: erroLista } = useListas([...modelo.campos, ...camposFiltro].map((c) => c.origem), revisao);
   const total = dados.dados?.total || 0;
@@ -291,12 +293,18 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
     'categorias-despesas', 'tipos-servicos', 'auditoria', 'historico-status'].includes(rota);
   const selecionado = modal?.registro || item.dados;
   const temFiltros = Object.values(filtros).some(Boolean);
+  const rotuloBusca = rota === 'produtos' ? 'Pesquisar produtos' : 'Pesquisar registros';
   const acaoConfirmada = acoesConfirmacao[modal?.tipo];
 
   return <>
     <section className="cartao tabela-cartao">
+      {rota === 'produtos' && <div className="abas-produtos" role="group" aria-label="Grupos de produtos">
+        {abasProdutos.map(([grupo, nome]) => <button key={grupo} type="button"
+          className={`botao ${grupoProduto === grupo ? 'selecionado' : ''}`} aria-pressed={grupoProduto === grupo}
+          onClick={() => { setGrupoProduto(grupo); setPagina(0); }}>{nome}</button>)}
+      </div>}
       <div className="barra-tabela">
-        <label className="busca"><Search size={17} /><input type="search" aria-label="Pesquisar registros" placeholder="Pesquisar registros"
+        <label className="busca"><Search size={17} /><input type="search" aria-label={rotuloBusca} placeholder={rotuloBusca}
           value={busca} onChange={(e) => setBusca(e.target.value)} /></label>
         <div className="barra-acoes">
           {(camposFiltro.length > 0 || temData) && <button className={`botao ${avancados ? 'selecionado' : ''}`}
@@ -336,8 +344,10 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
             </tr>)}</tbody>
           </table></div>}
         <Paginas pagina={pagina} total={total} tamanho={12} aoMudar={setPagina} />
-      </> : !dados.erro && <Vazio titulo={temFiltros ? 'Nenhum resultado para estes filtros' : 'Nenhum registro cadastrado'}
-        detalhe={temFiltros ? 'Altere a busca ou remova um filtro.' : podeCriar ? `Use o botão acima para cadastrar ${modelo.singular}.` : undefined} />}
+      </> : !dados.erro && <Vazio
+        titulo={temFiltros ? 'Nenhum resultado para estes filtros' : grupoProduto ? 'Nenhum produto nesta aba' : 'Nenhum registro cadastrado'}
+        detalhe={temFiltros ? 'Altere a busca ou remova um filtro.'
+          : grupoProduto ? 'Abra Todos para ver os demais produtos.' : podeCriar ? `Use o botão acima para cadastrar ${modelo.singular}.` : undefined} />}
     </section>
     {detalheId && !modal && item.carregando && <Dialogo titulo="Carregando registro" aoFechar={fechar}><Carregando /></Dialogo>}
     {detalheId && !modal && item.erro && <Dialogo titulo="Detalhes do registro" aoFechar={fechar}><Falha mensagem={item.erro} /></Dialogo>}

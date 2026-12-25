@@ -1,4 +1,4 @@
-import { recursos, campo, relacoes } from './recursos.js';
+import { recursos, campo, relacoes, gruposProdutos } from './recursos.js';
 import { titulos } from './relatorios.js';
 
 const resposta = (descricao) => ({ description: descricao });
@@ -88,9 +88,12 @@ export function openapi() {
   };
   for (const [nome, r] of Object.entries(recursos)) {
     const parametros = ['pagina', 'tamanho', 'q', ...Object.keys(r.refs || {}), ...(r.data ? ['de', 'ate'] : [])];
+    const parametrosLista = parametros.map((p) => ({ in: 'query', name: p,
+      schema: p.endsWith('Id') || ['pagina', 'tamanho'].includes(p) ? formato.inteiro : { type: 'string' } }));
+    if (nome === 'produtos') parametrosLista.push({ in: 'query', name: 'grupo',
+      schema: { type: 'string', enum: Object.keys(gruposProdutos) } });
     partes['/api/' + nome] = {
-      get: { summary: 'Listar ' + nome, security: seg, parameters: parametros.map((p) => ({ in: 'query', name: p,
-        schema: p.endsWith('Id') || ['pagina', 'tamanho'].includes(p) ? formato.inteiro : { type: 'string' } })), responses: { 200: resposta('Página de registros') } },
+      get: { summary: 'Listar ' + nome, security: seg, parameters: parametrosLista, responses: { 200: resposta('Página de registros') } },
     };
     const detalhes = {
       parameters: [{ in: 'path', name: 'id', required: true, schema: formato.id }],

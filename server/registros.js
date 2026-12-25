@@ -1,4 +1,4 @@
-import { recursos, campo, relacoes } from './recursos.js';
+import { recursos, campo, relacoes, gruposProdutos, padraoWd40 } from './recursos.js';
 import { banco, coluna, paraJson, paraSql, tabela } from './banco.js';
 import { ausente, conflito, invalido, id, dataValida, hoje, periodo, minutos, decimal, dinheiro, concluidas } from './regras.js';
 
@@ -109,6 +109,14 @@ export async function apresentar(tx, nome, owner, linhas) {
   }));
 }
 
+function grupoPeloNome(tx, nome) {
+  return tx`CASE
+    WHEN ${nome} ~* ${gruposProdutos.limpeza} THEN 'limpeza'
+    WHEN ${nome} ~* ${gruposProdutos.lixas} THEN 'lixas'
+    WHEN ${nome} ~* ${gruposProdutos.pintura} THEN 'pintura'
+  END`;
+}
+
 export async function listar(tx, nome, owner, filtros) {
   const r = recurso(nome);
   const pagina = Number(filtros.pagina ?? 0);
@@ -132,6 +140,15 @@ export async function listar(tx, nome, owner, filtros) {
   if (r.data && filtros.de) condicao = tx`${condicao} AND ${tx(coluna(r.data))} >= ${dataValida(filtros.de)}`;
   if (r.data && filtros.ate) condicao = tx`${condicao} AND ${tx(coluna(r.data))} <= ${dataValida(filtros.ate)}`;
   if (nome === 'produtos' && filtros.baixo === 'true') condicao = tx`${condicao} AND quantidade_disponivel <= estoque_minimo`;
+  if (nome === 'produtos' && filtros.grupo) {
+    if (!Object.hasOwn(gruposProdutos, filtros.grupo)) invalido('Grupo de produtos inválido.');
+    condicao = tx`${condicao} AND COALESCE(
+      CASE WHEN marca ~* ${padraoWd40} THEN 'limpeza' END,
+      ${grupoPeloNome(tx, tx`nome`)},
+      (SELECT ${grupoPeloNome(tx, tx`c.nome`)} FROM ${tabela(tx, 'categorias_produtos')} c
+       WHERE c.id = categoria_id AND c.owner_id = ${owner} AND c.excluido_em IS NULL)
+    ) = ${filtros.grupo}`;
+  }
   if (nome === 'anexos' && filtros.veiculoId) condicao = tx`${condicao} AND projeto_id IN (
     SELECT id FROM ${tabela(tx, 'projetos')} WHERE owner_id = ${owner} AND excluido_em IS NULL AND veiculo_id = ${id(filtros.veiculoId)})`;
   if (nome === 'atividades') {

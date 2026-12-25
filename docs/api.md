@@ -76,6 +76,8 @@ Classifique as ferramentas como `PROPRIA`, `ALUGADA`, `EMPRESTADA`. As despesas 
 
 ## Estoque
 
+`GET /api/produtos` aceita `grupo=pintura`, `grupo=lixas` ou `grupo=limpeza` junto com a busca e os demais filtros. O grupo é identificado no nome do produto (ou na marca para WD-40), com a categoria cadastrada como segunda opção.
+
 `POST /api/movimentacoes` aceita `produtoId`, `tipo`, `quantidade`, `valorUnitario`, `despesaId`, `atividadeId`, `data` e `observacoes`. Para `ENTRADA`, informe o valor unitário e, quando aplicável, a despesa da compra. Para `SAIDA`, informe o produto e a quantidade. Para `CONSUMO`, informe a atividade. A data e o projeto do consumo vêm da atividade. Para repetir uma solicitação sem registrar outra movimentação, envie o mesmo cabeçalho `Idempotency-Key` com os mesmos dados. A chave deve ter de 16 a 64 caracteres alfanuméricos ou hífens.
 
 ```json
