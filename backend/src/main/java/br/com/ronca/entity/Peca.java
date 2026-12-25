@@ -22,6 +22,9 @@ public class Peca extends Registro {
     public String codigo;
 
     @Size(max = 255)
+    public String marca;
+
+    @Size(max = 255)
     public String localizacao;
 
     @Size(max = 255)

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 
 const db = process.env.RONCA_TEST_DATABASE_URL;
@@ -150,7 +151,7 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
   const movimento = await json('movimentacoes', { method: 'POST', body: pedido, token, chave }, 201);
   assert.equal((await json('movimentacoes', { method: 'POST', body: pedido, token, chave }, 201)).id, movimento.id);
   const { resumo, horasPeca } = await json(`dashboard?projetoId=${projeto.id}&de=${data}&ate=${data}`, { token, rewrite: true });
-  assert.equal(horasPeca[0].nome, 'Capô');
+  assert.equal(horasPeca[0].nome, 'CAPÔ');
   assert.equal(resumo.desembolso, 120);
   assert.equal(resumo.materiais, 36);
   assert.equal(resumo.custoProjeto, 156);
@@ -210,7 +211,11 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
     const movimentos = await json(`movimentacoes?produtoId=${produtoNovo.id}`, { token });
     assert.equal(movimentos.total, 1);
     assert.equal(movimentos.itens[0].tipo, 'ENTRADA');
-    assert.equal(pecaNova.marca, 'Marca de teste');
+    assert.equal(pecaNova.marca, 'MARCA DE TESTE');
+    assert.equal(pecaNova.nome, 'PARALAMA');
+    assert.equal(ferramenta.nome, 'CHAVE COMBINADA');
+    assert.equal(ferramenta.marca, 'MARCA DE TESTE');
+    assert.equal(produtoNovo.nome, 'LÍQUIDO DE POLIMENTO');
     assert.equal(pecaNova.codigo, null);
     assert.equal(pecaNova.dataCompra, data);
     assert.equal(pecaNova.valorCompra, 240);
@@ -245,6 +250,38 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
       tipo: 'ferramentas', nome, marca, categoriaId, quantidade: '2', dataCompra: data, valorUnitario: '20.00',
     }] } }, 201);
     assert.deepEqual(retorno.registros, registros);
+  });
+
+  await t.test('grava nomes e marcas em caixa alta e atualiza cadastros antigos sem perder acentos', async () => {
+    const itens = [
+      ['pecas', await cadastro('pecas', { nome: '  maçaneta  ', marca: 'ação original', projetoId: projeto.id })],
+      ['ferramentas', await cadastro('ferramentas', { nome: '  maçaneta  ', marca: 'ação original' })],
+      ['produtos', await cadastro('produtos', { nome: '  maçaneta  ', marca: 'ação original', unidade: 'L', estoqueInicial: 2 })],
+    ];
+    for (const [rota, registro] of itens) {
+      assert.equal(registro.nome, 'MAÇANETA');
+      assert.equal(registro.marca, 'AÇÃO ORIGINAL');
+      const alterado = await editar(rota, registro.id, { nome: 'módulo', marca: 'peça padrão' });
+      assert.equal(alterado.nome, 'MÓDULO');
+      assert.equal(alterado.marca, 'PEÇA PADRÃO');
+      assert.ok((await json(`${rota}?q=${encodeURIComponent('peça padrão')}`, { token })).itens.some((item) => item.id === registro.id));
+      const [salvo] = await admin`SELECT nome, marca FROM ${tabela(admin, rota)} WHERE id = ${registro.id}`;
+      assert.deepEqual(salvo, { nome: 'MÓDULO', marca: 'PEÇA PADRÃO' });
+      await admin`UPDATE ${tabela(admin, rota)} SET nome = 'válvula', marca = null WHERE id = ${registro.id}`;
+    }
+    const nomeLegado = 'a'.repeat(254) + 'ß';
+    const produtoLegado = itens[2][1];
+    await admin`UPDATE ${tabela(admin, 'produtos')} SET nome = ${nomeLegado} WHERE id = ${produtoLegado.id}`;
+    const migracao = readFileSync(new URL('../backend/src/main/resources/db/migration/V14__nomes_e_marcas_em_caixa_alta.sql', import.meta.url), 'utf8');
+    await admin.begin(async (tx) => {
+      await tx`SET LOCAL search_path TO ${tx(process.env.RONCA_DB_SCHEMA)}, pg_catalog`;
+      await tx.unsafe(migracao).simple();
+    });
+    for (const [rota, registro] of itens) {
+      const salvo = await json(`${rota}/${registro.id}`, { token });
+      assert.equal(salvo.nome, rota === 'produtos' ? nomeLegado.toUpperCase() : 'VÁLVULA');
+      assert.equal(salvo.marca, null);
+    }
   });
 
   await t.test('exclui cadastros sem uso e preserva os que participam do histórico', async () => {

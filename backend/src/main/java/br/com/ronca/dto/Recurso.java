@@ -11,7 +11,7 @@ public enum Recurso {
     PROJETOS("projetos", Projeto.class, "nome descricao", "inicio", "veiculoId", VEICULOS),
     CAT_PECAS("categorias-pecas", CategoriaPeca.class, "nome descricao", ""),
     TIPOS("tipos-servicos", TipoServico.class, "nome descricao", ""),
-    PECAS("pecas", Peca.class, "nome codigo problemas", "previsao", "projetoId", PROJETOS, "categoriaId", CAT_PECAS),
+    PECAS("pecas", Peca.class, "nome codigo marca problemas", "previsao", "projetoId", PROJETOS, "categoriaId", CAT_PECAS),
     ETAPAS("etapas", Etapa.class, "nome descricao", "prazo", "projetoId", PROJETOS, "pecaId", PECAS, "tipoServicoId", TIPOS),
     ATIVIDADES("atividades", Atividade.class, "descricao responsavel observacoes", "data", "projetoId", PROJETOS, "tipoServicoId", TIPOS),
     FORNECEDORES("fornecedores", Fornecedores.class, "nome contato documento", ""),

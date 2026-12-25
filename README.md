@@ -27,6 +27,8 @@ npm run db:migrate
 
 O comando cria o schema privado `ronca` e aplica as migrations versionadas. Ele pode ser executado novamente para aplicar pendências. Também é possível gerar o SQL com `npm run --silent db:sql > ronca-schema.sql` e executar seu conteúdo no **SQL Editor** do Supabase. Use um dos dois métodos.
 
+A migration V14 converte para caixa alta os nomes e marcas de peças, ferramentas e produtos já cadastrados.
+
 Se já houver dados em outro PostgreSQL, importe uma cópia das tabelas para o Supabase antes de iniciar a aplicação. O padrão é o schema `ronca`. Se o banco existente foi restaurado no schema `public`, configure `RONCA_DB_SCHEMA=public` para a migração e para a Vercel. As migrations identificam a tabela de histórico do Flyway e reaproveitam as versões já aplicadas. Arquivos existentes precisam ser copiados do diretório de uploads para o bucket privado, usando o caminho `owner_id/chave` indicado na tabela `anexos`.
 
 ### 3. Configurar o projeto na Vercel

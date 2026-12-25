@@ -120,7 +120,13 @@ public class OficinaRepository {
         String busca = f.getOrDefault("q", "").strip().toLowerCase(Locale.ROOT);
         if (!busca.isEmpty() && !r.busca.isEmpty()) {
             String termo = "%" + busca.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
-            p.add(cb.or(r.busca.stream().map(c -> cb.like(cb.lower(root.get(c)), termo, '!')).toArray(Predicate[]::new)));
+            String termoMaiusculo = termo.toUpperCase(Locale.ROOT);
+            boolean inventario = r == Recurso.PECAS || r == Recurso.FERRAMENTAS || r == Recurso.PRODUTOS;
+            p.add(cb.or(r.busca.stream().map(c ->
+                inventario && ("nome".equals(c) || "marca".equals(c))
+                    ? cb.like(cb.upper(root.get(c)), termoMaiusculo, '!')
+                    : cb.like(cb.lower(root.get(c)), termo, '!')
+            ).toArray(Predicate[]::new)));
         }
         for (var campo : r.vinculos.keySet()) {
             if (f.containsKey(campo)) p.add(cb.equal(root.get(campo), id(f.get(campo))));

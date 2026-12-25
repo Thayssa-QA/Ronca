@@ -128,7 +128,10 @@ export async function listar(tx, nome, owner, filtros) {
   if (q && r.busca) {
     const termo = '%' + q.replace(/[!%_]/g, '!$&') + '%';
     let busca = tx`false`;
-    for (const chave of r.busca.split(' ')) busca = tx`${busca} OR ${tx(coluna(chave))} ILIKE ${termo} ESCAPE '!'`;
+    for (const chave of r.busca.split(' ')) {
+      const texto = campo(r.campos[chave]).caixaAlta ? termo.toUpperCase() : termo;
+      busca = tx`${busca} OR ${tx(coluna(chave))} ILIKE ${texto} ESCAPE '!'`;
+    }
     condicao = tx`${condicao} AND (${busca})`;
   }
   for (const chave of Object.keys(r.refs || {})) {
@@ -167,7 +170,7 @@ export async function listar(tx, nome, owner, filtros) {
 }
 
 function validarValor(chave, valor, definicao) {
-  const { tipo, obrigatorio, opcoes } = campo(definicao);
+  const { tipo, obrigatorio, opcoes, caixaAlta } = campo(definicao);
   if (valor == null) {
     if (obrigatorio) invalido(`Informe o campo ${chave}.`);
     return null;
@@ -200,6 +203,11 @@ function validarValor(chave, valor, definicao) {
   }
   if (typeof valor !== 'string' || (obrigatorio && !valor.trim()) || valor.length > (tipo === 'area' ? 20000 : 255) ||
       (opcoes && !opcoes.split(' ').includes(valor))) invalido(`Campo ${chave} inválido.`);
+  if (caixaAlta) {
+    const texto = valor.trim().toUpperCase();
+    if (texto.length > 255) invalido(`Campo ${chave} inválido.`);
+    return texto || null;
+  }
   return valor.trim() || null;
 }
 

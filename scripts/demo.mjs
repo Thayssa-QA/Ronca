@@ -19,7 +19,9 @@ async function demonstracao() {
 
   async function cadastro(rota, campo, dados) {
     const itens = await todos(db, rota, owner);
-    return itens.find((x) => x[campo] === dados[campo]) || salvar(rota, owner, null, dados);
+    const normalizar = rota === 'produtos' && campo === 'nome' ? (valor) => valor.toUpperCase() : (valor) => valor;
+    const valor = normalizar(dados[campo]);
+    return itens.find((x) => normalizar(x[campo]) === valor) || salvar(rota, owner, null, dados);
   }
 
   async function categoria(rota, nome) {

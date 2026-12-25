@@ -72,6 +72,11 @@ public class Registros {
             case FERRAMENTAS -> Recurso.CAT_FERRAMENTAS;
             default -> null;
         };
+        if (catalogo != null) {
+            for (String campo : List.of("nome", "marca")) {
+                if (dados.path(campo).isTextual()) dados.put(campo, dados.path(campo).asText().toUpperCase(Locale.ROOT));
+            }
+        }
         if (existente == null && catalogo != null && !dados.hasNonNull("categoriaId")) {
             long categoria = repo.todos(catalogo.tipo, owner).stream()
                 .filter(item -> "Sem categoria".equalsIgnoreCase(resposta(item).path("nome").asText()))

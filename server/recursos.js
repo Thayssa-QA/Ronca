@@ -1,9 +1,12 @@
 export const padraoWd40 = String.raw`\mwd[-‐‑–—[:space:]]*40\M`;
 export const gruposProdutos = {
-  limpeza: String.raw`${padraoWd40}|\m(limpeza|th?[ií]nners?|t[ií]ners?|diluentes?|solventes?|desengraxantes?|desengordurantes?|detergentes?|lubrificantes?|desengripantes?)\M`,
+  limpeza: String.raw`${padraoWd40}|\m(limpeza|th?[iíÍ]nners?|t[iíÍ]ners?|diluentes?|solventes?|desengraxantes?|desengordurantes?|detergentes?|lubrificantes?|desengripantes?)\M`,
   lixas: String.raw`\m(lixas?|lixamento|abrasivos?)\M`,
-  pintura: String.raw`\m(tintas?|pintura|primers?|prim[aá]rios?|verniz(es)?|esmaltes?|selador(es)?)\M`,
+  pintura: String.raw`\m(tintas?|pintura|primers?|prim[aáÁ]rios?|verniz(es)?|esmaltes?|selador(es)?)\M`,
 };
+
+const nomeInventario = { tipo: 'texto', obrigatorio: true, caixaAlta: true };
+const marcaInventario = { tipo: 'texto', caixaAlta: true };
 
 // Mapeia o contrato JSON para as tabelas das migrations PostgreSQL.
 export const recursos = {
@@ -48,11 +51,11 @@ export const recursos = {
   'pecas': { tabela: 'pecas', busca: 'nome codigo marca problemas', data: 'previsao', refs: { projetoId: 'projetos', categoriaId: 'categorias-pecas' },
     conflitoExclusao: 'Esta peça está vinculada a etapas, atividades, despesas ou anexos. Confira os vínculos antes de excluir.',
     campos: {
-      nome: { tipo: 'texto', obrigatorio: true },
+      nome: nomeInventario,
       projetoId: { tipo: 'id', obrigatorio: true },
       categoriaId: { tipo: 'id', obrigatorio: true },
       codigo: 'texto',
-      marca: 'texto',
+      marca: marcaInventario,
       dataCompra: 'data',
       quantidadeCompra: 'quantidade',
       valorCompra: 'moeda',
@@ -124,8 +127,8 @@ export const recursos = {
   'produtos': { tabela: 'produtos', busca: 'nome marca unidade', data: 'dataCompra', refs: { categoriaId: 'categorias-produtos', fornecedorId: 'fornecedores' },
     conflitoExclusao: 'Este produto tem movimentações vinculadas. A exclusão só permite uma entrada inicial sem vínculo.',
     campos: {
-      nome: { tipo: 'texto', obrigatorio: true },
-      marca: 'texto',
+      nome: nomeInventario,
+      marca: marcaInventario,
       categoriaId: { tipo: 'id', obrigatorio: true },
       unidade: { tipo: 'texto', obrigatorio: true },
       quantidadeAdquirida: { tipo: 'quantidade', obrigatorio: true, calculado: true, padrao: 0 },
@@ -147,8 +150,8 @@ export const recursos = {
   'ferramentas': { tabela: 'ferramentas', busca: 'nome marca modelo', data: 'dataAquisicao', refs: { categoriaId: 'categorias-ferramentas' },
     conflitoExclusao: 'Esta ferramenta está vinculada a atividades ou manutenções. Confira os vínculos antes de excluir.',
     campos: {
-      nome: { tipo: 'texto', obrigatorio: true },
-      marca: 'texto',
+      nome: nomeInventario,
+      marca: marcaInventario,
       modelo: 'texto',
       categoriaId: { tipo: 'id', obrigatorio: true },
       valorAquisicao: { tipo: 'moeda', obrigatorio: true, padrao: 0 },

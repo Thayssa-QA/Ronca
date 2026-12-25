@@ -82,10 +82,14 @@ class ApiPostgresTest {
     void cadastraInventarioERegistraInicioEFimDoTrabalho() throws Exception {
         String token = cadastrar();
         long projeto = criar(token, "projetos/novo-carro", map("marca", "Volkswagen", "modelo", "Fusca", "ano", "1974"));
-        long peca = criar(token, "pecas", map("nome", "Capô", "projetoId", projeto, "status", "EM_RESTAURACAO"));
-        long produto = criar(token, "produtos", map("nome", "Lixa", "unidade", "Folha", "estoqueInicial", 4));
+        long peca = criar(token, "pecas", map("nome", "Capô", "marca", "Ação", "projetoId", projeto, "status", "EM_RESTAURACAO"));
+        long produto = criar(token, "produtos", map("nome", "Lixa d'água", "marca", "Três M", "unidade", "Folha", "estoqueInicial", 4));
         mvc.perform(get("/api/produtos/{id}", produto).header("Authorization", token)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.nome").value("LIXA D'ÁGUA")).andExpect(jsonPath("$.marca").value("TRÊS M"))
             .andExpect(jsonPath("$.quantidadeDisponivel").value(4));
+        mvc.perform(get("/api/pecas").header("Authorization", token).param("q", "ação"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.itens[0].nome").value("CAPÔ"))
+            .andExpect(jsonPath("$.itens[0].marca").value("AÇÃO"));
 
         long trabalho = criar(token, "trabalhos", map("pecaId", peca, "chave", UUID.randomUUID(), "descricao", "Lixar"));
         mvc.perform(get("/api/trabalhos").param("emAndamento", "true").param("pecaId", "" + peca).header("Authorization", token))
