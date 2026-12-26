@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Camera, CarFront, Clock, Image, Images, Package, Play, Plus, Square, Upload, Wrench } from 'lucide-react';
+import { ArrowRight, CarFront, Clock, Image, Images, Package, Play, Plus, Square, Wrench } from 'lucide-react';
 import { api, navegar, query } from './api.js';
 import { CalendarioAtividade } from './calendario-atividade.jsx';
-import { tiposFoto } from './envio-anexo.js';
+import { EscolherArquivos } from './campo-arquivos.jsx';
 import { carregarFotoOriginal, carregarMiniatura } from './fotos-trabalho.js';
 import { nomeRegistro } from './modelos.js';
 import { guardarTrabalho, trabalhoPendente } from './trabalhos-offline.js';
-import { Cabecalho, Carregando, Dialogo, Falha, Paginas, Selecao, Vazio, useDados, useListas } from './ui.jsx';
+import { Cabecalho, Carregando, Dialogo, Falha, Paginas, Selecao, Vazio, useDados, useListas, usePertoDaTela } from './ui.jsx';
 
 const horario = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Recife', dateStyle: 'short', timeStyle: 'short',
@@ -57,20 +57,8 @@ function FotoTrabalho({ id, fase, arquivo, carregar, original }) {
 
 function FotosTrabalho({ trabalho, original = false, prioridade = false }) {
   const par = useRef(null);
-  const [proximo, setProximo] = useState(false);
-  const economizar = navigator.connection?.saveData;
-  const carregar = original || proximo || (prioridade && !economizar);
-  useEffect(() => {
-    if (carregar) return;
-    if (typeof IntersectionObserver !== 'function') { setProximo(true); return; }
-    const observador = new IntersectionObserver(([entrada]) => {
-      if (!entrada.isIntersecting) return;
-      observador.disconnect();
-      setProximo(true);
-    }, { rootMargin: economizar ? '0px' : '300px 0px' });
-    observador.observe(par.current);
-    return () => observador.disconnect();
-  }, [carregar, economizar]);
+  const proximo = usePertoDaTela(par, { ativo: !original, prioridade });
+  const carregar = original || proximo;
 
   return <div ref={par} className="par-fotos">
     <FotoTrabalho id={trabalho.antesId} arquivo={trabalho.arquivoAntes} fase="Antes" carregar={carregar} original={original} />
@@ -92,8 +80,6 @@ function CartaoTrabalho({ trabalho, aoFinalizar, aoAbrir, prioridade }) {
 }
 
 function EscolherFoto({ fase, arquivo, setArquivo, desativado }) {
-  const camera = useRef(null);
-  const arquivos = useRef(null);
   const [previa, setPrevia] = useState('');
   useEffect(() => {
     const url = arquivo ? URL.createObjectURL(arquivo) : '';
@@ -101,20 +87,12 @@ function EscolherFoto({ fase, arquivo, setArquivo, desativado }) {
     return () => { if (url) URL.revokeObjectURL(url); };
   }, [arquivo]);
 
-  function selecionar(e) {
-    if (e.target.files[0]) setArquivo(e.target.files[0]);
-    e.target.value = '';
-  }
   return <fieldset className="mais-campos foto-registro">
     <legend>Foto do {fase.toLowerCase()} <small>Opcional</small></legend>
     {previa && <img src={previa} alt="Prévia da foto selecionada" />}
-    <input ref={camera} type="file" accept={tiposFoto} capture="environment" onChange={selecionar} hidden />
-    <input ref={arquivos} type="file" accept={tiposFoto} onChange={selecionar} hidden />
-    <div className="barra-acoes">
-      <button type="button" className="botao" disabled={desativado} onClick={() => camera.current.click()}><Camera size={17} />Tirar foto</button>
-      <button type="button" className="botao" disabled={desativado} onClick={() => arquivos.current.click()}><Upload size={16} />Escolher foto</button>
+    <EscolherArquivos aoEscolher={([foto]) => setArquivo(foto)} desativado={desativado}>
       {arquivo && <button type="button" className="botao simples" disabled={desativado} onClick={() => setArquivo(null)}>Remover foto</button>}
-    </div>
+    </EscolherArquivos>
   </fieldset>;
 }
 

@@ -4,6 +4,7 @@ import { guardarLocal, lerLocal } from './armazenamento-offline.js';
 const emCurso = new Map();
 const fila = [];
 let processando = false;
+let aceitaLote = true;
 
 function contaAtiva() {
   return sessao.obter()?.usuario.id;
@@ -40,19 +41,32 @@ async function baixarFoto(owner, id, url) {
   }
 }
 
+async function assinarLote(owner, lote) {
+  if (!aceitaLote) return null;
+  try {
+    const { fotos } = await api('/anexos/links-fotos', {
+      method: 'POST', body: { ids: lote.map((item) => item.id) }, contaEsperada: owner,
+    });
+    return new Map(fotos.map((foto) => [foto.id, foto.url]));
+  } catch (e) {
+    if (e.status !== 404 && e.status !== 405) throw e;
+    aceitaLote = false;
+    return null;
+  }
+}
+
 async function processarFila() {
   while (fila.length) {
     const { owner } = fila[0];
     const outraConta = fila.findIndex((item) => item.owner !== owner);
     const lote = fila.splice(0, outraConta < 0 ? 12 : Math.min(12, outraConta));
     try {
-      const { fotos } = await api('/anexos/links-fotos', {
-        method: 'POST', body: { ids: lote.map((item) => item.id) }, contaEsperada: owner,
-      });
-      const links = new Map(fotos.map((foto) => [foto.id, foto.url]));
+      const links = await assinarLote(owner, lote);
       for (let i = 0; i < lote.length; i += 4) {
         await Promise.all(lote.slice(i, i + 4).map(async ({ id, concluir }) => {
-          concluir(await baixarFoto(owner, id, links.get(id)));
+          const foto = links ? await baixarFoto(owner, id, links.get(id))
+            : await api(`/anexos/${id}/arquivo`, { arquivo: true, contaEsperada: owner }).catch(() => null);
+          concluir(contaAtiva() === owner ? foto : null);
         }));
       }
     } catch {

@@ -114,6 +114,24 @@ export function useListas(rotas, revisao = 0) {
   return estado;
 }
 
+export function usePertoDaTela(ref, { ativo = true, prioridade = false } = {}) {
+  const [proximo, setProximo] = useState(false);
+  const economizar = navigator.connection?.saveData;
+  const carregar = ativo && (proximo || (prioridade && !economizar));
+  useEffect(() => {
+    if (!ativo || carregar) return;
+    if (typeof IntersectionObserver !== 'function') { setProximo(true); return; }
+    const observador = new IntersectionObserver(([entrada]) => {
+      if (!entrada.isIntersecting) return;
+      observador.disconnect();
+      setProximo(true);
+    }, { rootMargin: economizar ? '0px' : '300px 0px' });
+    observador.observe(ref.current);
+    return () => observador.disconnect();
+  }, [ativo, carregar, economizar, ref]);
+  return carregar;
+}
+
 const buscarArquivo = (id, signal) => api(`/anexos/${id}/arquivo`, { arquivo: true, signal });
 
 export function useArquivo(id, arquivo, buscar = buscarArquivo) {
@@ -126,10 +144,10 @@ export function useArquivo(id, arquivo, buscar = buscarArquivo) {
       objeto = URL.createObjectURL(arquivo);
       setUrl(objeto);
     } else if (id) buscar(id, abort.signal).then((blob) => {
-      if (!blob || abort.signal.aborted) return;
-      objeto = URL.createObjectURL(blob);
-      setUrl(objeto);
-    }).catch(() => {});
+      if (abort.signal.aborted) return;
+      if (blob) objeto = URL.createObjectURL(blob);
+      setUrl(objeto || false);
+    }).catch(() => { if (!abort.signal.aborted) setUrl(false); });
     return () => { abort.abort(); if (objeto) URL.revokeObjectURL(objeto); };
   }, [id, arquivo, buscar]);
   return url;

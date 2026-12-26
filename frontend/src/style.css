@@ -485,7 +485,12 @@ tbody tr:hover { background: color-mix(in srgb, var(--superficie-2) 45%, transpa
 .anexo-rodape { padding: 11px; display: grid; gap: 4px; }
 .anexo-rodape strong { overflow-wrap: anywhere; }
 .anexo-rodape small, .anexo-rodape time { color: var(--muted); font-size: .79rem; }
-.upload-campo input { padding: 14px !important; border-style: dashed !important; }
+.campos-upload { min-width: 0; margin: 0; padding: 0; border: 0; }
+.arquivos-selecionados { margin: 0; padding: 0; list-style: none; max-height: 192px; overflow-y: auto; }
+.arquivos-selecionados li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; justify-items: start; gap: 8px; padding: 5px 0; }
+.arquivos-selecionados li + li { border-top: 1px solid var(--linha); }
+.arquivos-selecionados img { width: 40px; height: 40px; border-radius: 5px; object-fit: cover; }
+.arquivos-selecionados li > span { overflow-wrap: anywhere; font-size: .86rem; }
 .foto-aberta { width: 100%; max-height: 62vh; object-fit: contain; background: var(--fundo); border-radius: 8px; }
 .comparacao { position: relative; min-height: 200px; aspect-ratio: 1.65; border-radius: 8px; overflow: hidden; background: var(--fundo); }
 .comparacao img { position: absolute; width: 100%; height: 100%; object-fit: contain; background: var(--fundo); }
