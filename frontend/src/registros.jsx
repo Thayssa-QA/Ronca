@@ -4,7 +4,7 @@ import { BookOpen, CalendarDays, CarFront, ChevronRight, ClipboardList, Columns3
 import { api, dataBr, horas, moeda, navegar, numero, query } from './api.js';
 import { CampoData } from './campo-data.jsx';
 import { ImportarNota, tiposImportacao } from './importar-nota.jsx';
-import { modelos, nomeRegistro, opcao, ref, rotulo } from './modelos.js';
+import { modelos, nomeRegistro, opcao, ref } from './modelos.js';
 import { BaixaProdutosUtilizados, CampoProdutosUtilizados } from './produtos-atividade.jsx';
 import { NovoCarro } from './restauracao.jsx';
 import { Carregando, Dialogo, Etiqueta, Falha, Paginas, Selecao, Vazio, opcoes, opcoesRegistro, useDados, useListas } from './ui.jsx';
@@ -55,10 +55,10 @@ function valoresFiltrados(c, listas, valores) {
   });
 }
 
-export function CampoFormulario({ campo: c, valores, aoAlterar, listas, editando }) {
+function CampoFormulario({ campo: c, valores, aoAlterar, listas, editando, desativado }) {
   const valor = valores[c.chave] ?? '';
   const mudar = (v) => aoAlterar(c.chave, v);
-  const bloqueado = editando && c.fixo;
+  const bloqueado = desativado || (editando && c.fixo);
   if (c.tipo === 'ref') {
     return <Selecao label={c.label} valor={valor} aoMudar={mudar} requerido={c.requerido} desativado={bloqueado}
       opcoes={opcoesRegistro(c.origem, valoresFiltrados(c, listas, valores))} vazio="Selecione" />;
@@ -106,7 +106,7 @@ function iniciar(campos, registro, iniciais) {
   ])) };
 }
 
-export function corpoFormulario(campos, valores) {
+function corpoFormulario(campos, valores) {
   return Object.fromEntries(campos.map((c) => {
     const valor = valores[c.chave];
     if (c.tipo === 'multi') return [c.chave, (valor || []).map(Number)];
@@ -117,7 +117,7 @@ export function corpoFormulario(campos, valores) {
   }));
 }
 
-export function Editor({ rota, registro, iniciais, aoFechar, aoSalvar }) {
+function Editor({ rota, registro, iniciais, produtoFixo, listas, carregando, erroListas, aoFechar, aoSalvar }) {
   const modelo = modelos[rota];
   const definicoes = rota === 'produtos' && !registro ? [...modelo.campos, estoqueInicial] : modelo.campos;
   const [formulario, setValores] = useState(() => iniciar(definicoes, registro, iniciais));
@@ -125,7 +125,6 @@ export function Editor({ rota, registro, iniciais, aoFechar, aoSalvar }) {
   const [salvando, setSalvando] = useState(false);
   const [chave] = useState(() => rota === 'movimentacoes' ? Array.from(crypto.getRandomValues(new Uint8Array(16)),
     (b) => b.toString(16).padStart(2, '0')).join('') : null);
-  const { listas, carregando, erro: erroListas } = useListas(definicoes.map((c) => c.origem));
   const projetoUnico = !registro && listas.projetos?.length === 1 && !formulario.projetoId ? listas.projetos[0] : null;
   const valores = projetoUnico ? { ...formulario, projetoId: projetoUnico.id } : formulario;
   const campos = definicoes.filter((c) => (!c.somente || c.somente === valores.tipo)
@@ -153,6 +152,7 @@ export function Editor({ rota, registro, iniciais, aoFechar, aoSalvar }) {
 
   async function salvar(evento) {
     evento.preventDefault();
+    if (salvando || erroListas) return;
     setErro('');
     if (rota === 'checklists' && Boolean(valores.etapaId) === Boolean(valores.pendenciaId)) {
       setErro('Selecione somente uma etapa ou uma pendência.');
@@ -173,8 +173,8 @@ export function Editor({ rota, registro, iniciais, aoFechar, aoSalvar }) {
   const titulo = registro ? `Editar ${modelo.singular}` : modelo.acao || `Cadastrar ${modelo.singular}`;
   const exibirCampo = (c) => <CampoFormulario key={c.chave}
     campo={categoriaOpcional && c.chave === 'categoriaId' ? { ...c, requerido: false } : c}
-    valores={valores} listas={listas} aoAlterar={alterar} editando={Boolean(registro)} />;
-  return <Dialogo titulo={titulo} largo aoFechar={aoFechar}>
+    valores={valores} listas={listas} aoAlterar={alterar} editando={Boolean(registro)} desativado={produtoFixo && c.chave === 'produtoId'} />;
+  return <Dialogo titulo={titulo} largo aoFechar={() => { if (!salvando) aoFechar(); }}>
     {carregando ? <Carregando /> : <form className="formulario" onSubmit={salvar}>
       <Falha mensagem={erro || erroListas} />
       {semProjeto ? <p>Adicione seu carro para começar a cadastrar as peças. <a className="botao" href="#/inicio">Ir para início</a></p> : <>
@@ -186,10 +186,18 @@ export function Editor({ rota, registro, iniciais, aoFechar, aoSalvar }) {
         <strong>{moeda(Number(valores.quantidade || 0) * Number(valores.valorUnitario || 0))}</strong></div>}
       {rota === 'atividades' && <div className="total-formulario"><span>Tempo efetivo</span>
         <strong>{horas(tempoAtividade(valores))}</strong></div>}
-      <div className="rodape-formulario"><button type="button" className="botao" onClick={aoFechar}>Cancelar</button>
+      <div className="rodape-formulario"><button type="button" className="botao" disabled={salvando} onClick={aoFechar}>Cancelar</button>
         {!semProjeto && <button type="submit" className="botao primario" disabled={salvando || Boolean(erroListas)}>{salvando ? 'Salvando…' : 'Salvar'}</button>}</div>
     </form>}
   </Dialogo>;
+}
+
+function MovimentarProduto({ produto, revisao, aoFechar, aoSalvar }) {
+  const origens = modelos.movimentacoes.campos.map((c) => c.origem).filter((origem) => origem && origem !== 'produtos');
+  const { listas, carregando, erro } = useListas(origens, revisao);
+  return <Editor rota="movimentacoes" iniciais={{ produtoId: produto.id }} produtoFixo
+    listas={{ ...listas, produtos: [produto] }} carregando={carregando} erroListas={erro}
+    aoFechar={aoFechar} aoSalvar={aoSalvar} />;
 }
 
 function tempoAtividade(v) {
@@ -198,7 +206,7 @@ function tempoAtividade(v) {
   return Math.max(0, ((minutos(v.termino) - minutos(v.inicio) + 1440) % 1440) - Number(v.intervaloMinutos || 0));
 }
 
-export function valorCelula(c, item, listas = {}) {
+function valorCelula(c, item, listas = {}) {
   const v = item[c.chave];
   if (c.tipo === 'alerta') return v ? <span className="etiqueta atencao">Estoque baixo</span> : <span className="etiqueta positivo">Regular</span>;
   if (v === null || v === undefined || v === '') return '—';
@@ -242,15 +250,15 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
   const colunas = modelo.colunas.map((chave) => campoDo(modelo, chave));
   const camposFiltro = (modelo.filtros || []).filter((chave) => !produtos || chave !== 'categoriaId')
     .map((chave) => campoDo(modelo, chave));
-  const dados = useDados(`/${rota}${query({ ...filtros, pagina, tamanho: 12 })}`, revisao);
+  const dados = useDados(`/${rota}${query({ ...filtros, pagina, tamanho: 12 })}`, revisao, { manterDados: produtos });
   const item = useDados(detalheId ? `/${rota}/${detalheId}` : null, revisao);
   const origens = [...modelo.campos, ...camposFiltro].map((c) => c.origem);
-  const { listas: catalogoProdutos, erro: erroCategorias } = useListas(produtos ? ['categorias-produtos'] : [], revisao);
-  const { listas: referencias, erro: erroLista } = useListas(origens.filter((origem) => !produtos || origem !== 'categorias-produtos'), revisao);
-  const listas = produtos ? { ...referencias, ...catalogoProdutos } : referencias;
+  const catalogoProdutos = useListas(produtos ? ['categorias-produtos'] : [], revisao);
+  const referencias = useListas(origens.filter((origem) => !produtos || origem !== 'categorias-produtos'), revisao);
+  const listas = produtos ? { ...referencias.listas, ...catalogoProdutos.listas } : referencias.listas;
   const categoriaProduto = produtos ? filtros.categoriaId || '' : '';
   const abasProdutos = produtos ? [{ id: '', nome: 'Todos' },
-    ...[...(catalogoProdutos['categorias-produtos'] || [])].sort((a, b) => ordemCategorias.compare(a.nome, b.nome))] : [];
+    ...[...(listas['categorias-produtos'] || [])].sort((a, b) => ordemCategorias.compare(a.nome, b.nome))] : [];
   const total = dados.dados?.total || 0;
   const buscaAplicada = filtros.q || '';
 
@@ -348,12 +356,13 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
           setFiltros(categoriaProduto ? { categoriaId: categoriaProduto } : {}); setBusca(''); setPagina(0);
         }}>Limpar filtros</button>}
       </div>}
-      <Falha mensagem={dados.erro || erroCategorias || ((!produtos || avancados || selecionado) && erroLista)} />
-      {dados.carregando ? <Carregando /> : dados.dados?.itens.length ? <>
+      <Falha mensagem={dados.erro || catalogoProdutos.erro || ((!produtos || avancados || selecionado) && referencias.erro)} />
+      {dados.carregando && !dados.dados ? <Carregando /> : dados.dados?.itens.length ? <>
         {inventario[rota] ? <div className="grade-inventario">{dados.dados.itens.map((registro) =>
           <CartaoInventario key={registro.id} rota={rota} registro={registro} listas={listas} mostrarCategoria={produtos && !categoriaProduto}
             aoAbrir={() => abrir(registro)}
-            aoEditar={() => setModal({ tipo: 'editar', registro })} />)}</div>
+            aoEditar={() => setModal({ tipo: 'editar', registro })}
+            aoMovimentar={() => setModal({ tipo: 'movimentar', registro })} />)}</div>
           : visao === 'linha' ? <LinhaTempo itens={dados.dados.itens} listas={listas} aoAbrir={abrir} />
           : <div className="rolagem-tabela"><table><thead><tr>{colunas.map((c) => <th key={c.chave}>{c.label}</th>)}<th>Ações</th></tr></thead>
             <tbody>{dados.dados.itens.map((r) => <tr key={r.id}>
@@ -380,12 +389,19 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
         aoEstornar={() => confirmar('estorno', selecionado)}
         aoBaixar={() => { notificar('Baixa registrada no estoque.'); atualizar(); }} />}
     {['novo', 'editar'].includes(modal?.tipo) && <Editor key={`${rota}-${modal.registro?.id || 'novo'}`} rota={rota} registro={modal.registro}
+      listas={listas} carregando={referencias.carregando || catalogoProdutos.carregando} erroListas={referencias.erro || catalogoProdutos.erro}
       iniciais={parametros} aoFechar={fechar} aoSalvar={(registro) => {
         notificar('Registro salvo.');
         if (rota === 'atividades' && registro.produtosUtilizados?.length) {
           setModal(null);
           setDetalheId(registro.id);
         } else fechar();
+        atualizar();
+      }} />}
+    {modal?.tipo === 'movimentar' && <MovimentarProduto produto={modal.registro} revisao={revisao}
+      aoFechar={() => setModal(null)} aoSalvar={() => {
+        setModal(null);
+        notificar('Movimentação registrada.');
         atualizar();
       }} />}
     {modal?.tipo === 'importar' && <ImportarNota rota={rota} projetoId={filtros.projetoId} aoFechar={fechar}
@@ -408,7 +424,7 @@ export function Registros({ rota, parametros, revisao, notificar, atualizar }) {
   </>;
 }
 
-function CartaoInventario({ rota, registro, listas, mostrarCategoria, aoAbrir, aoEditar }) {
+function CartaoInventario({ rota, registro, listas, mostrarCategoria, aoAbrir, aoEditar, aoMovimentar }) {
   const Icone = inventario[rota];
   const filtros = { projetoId: registro.projetoId, pecaId: registro.id };
   const produtos = rota === 'produtos';
@@ -433,7 +449,7 @@ function CartaoInventario({ rota, registro, listas, mostrarCategoria, aoAbrir, a
         <a className="botao" href={`#/trabalhos${query({ pecaId: registro.id, novo: 1 })}`}><Play size={15} />Registrar trabalho</a>
         <a className="botao simples" href={`#/galeria${query(filtros)}`}><Image size={16} />Fotos</a>
       </>}
-      {produtos && <a className="botao" href={`#/movimentacoes${query({ produtoId: registro.id, novo: 1 })}`}>Movimentar estoque</a>}
+      {produtos && <button className="botao" type="button" onClick={aoMovimentar}>Movimentar estoque</button>}
       {rota === 'ferramentas' && <button className="botao" type="button" onClick={aoAbrir}>Ver ferramenta</button>}
     </footer>
   </article>;

@@ -6,7 +6,7 @@ import { EscolherArquivos } from './campo-arquivos.jsx';
 import { carregarFotoOriginal, carregarMiniatura } from './fotos-trabalho.js';
 import { nomeRegistro } from './modelos.js';
 import { guardarTrabalho, trabalhoPendente } from './trabalhos-offline.js';
-import { Cabecalho, Carregando, Dialogo, Falha, Paginas, Selecao, Vazio, useDados, useListas, usePertoDaTela } from './ui.jsx';
+import { Cabecalho, Carregando, Dialogo, Falha, Paginas, Selecao, Vazio, useArquivo, useDados, useListas, usePertoDaTela } from './ui.jsx';
 
 const horario = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Recife', dateStyle: 'short', timeStyle: 'short',
@@ -29,28 +29,14 @@ function TempoTrabalho({ trabalho }) {
 }
 
 function FotoTrabalho({ id, fase, arquivo, carregar, original }) {
-  const [url, setUrl] = useState(null);
-  useEffect(() => {
-    let ativo = true;
-    let endereco;
-    setUrl(null);
-    if (!arquivo && (!id || !carregar)) return;
-    const dados = arquivo ? Promise.resolve(arquivo) : (original ? carregarFotoOriginal(id) : carregarMiniatura(id));
-    dados.then((blob) => {
-      if (!ativo) return;
-      if (blob) endereco = URL.createObjectURL(blob);
-      setUrl(endereco || false);
-    }).catch(() => { if (ativo) setUrl(false); });
-    return () => {
-      ativo = false;
-      if (endereco) URL.revokeObjectURL(endereco);
-    };
-  }, [id, arquivo, carregar, original]);
+  const url = useArquivo(carregar ? id : null, arquivo, original ? carregarFotoOriginal : carregarMiniatura);
+  const [urlInvalida, setUrlInvalida] = useState(null);
+  const indisponivel = url === false || url === urlInvalida;
 
   return <figure className="foto-trabalho">
-    <div>{url ? <img src={url} alt={`Foto do ${fase.toLowerCase()}`} decoding="async" onError={() => setUrl(false)} />
+    <div>{url && !indisponivel ? <img src={url} alt={`Foto do ${fase.toLowerCase()}`} decoding="async" onError={() => setUrlInvalida(url)} />
       : <span><Image size={23} aria-hidden="true" />
-        {url === false ? 'Foto indisponível' : id || arquivo ? 'Carregando foto' : 'Sem foto'}</span>}</div>
+        {indisponivel ? 'Foto indisponível' : id || arquivo ? 'Carregando foto' : 'Sem foto'}</span>}</div>
     <figcaption>{fase}</figcaption>
   </figure>;
 }
@@ -80,12 +66,7 @@ function CartaoTrabalho({ trabalho, aoFinalizar, aoAbrir, prioridade }) {
 }
 
 function EscolherFoto({ fase, arquivo, setArquivo, desativado }) {
-  const [previa, setPrevia] = useState('');
-  useEffect(() => {
-    const url = arquivo ? URL.createObjectURL(arquivo) : '';
-    setPrevia(url);
-    return () => { if (url) URL.revokeObjectURL(url); };
-  }, [arquivo]);
+  const previa = useArquivo(null, arquivo);
 
   return <fieldset className="mais-campos foto-registro">
     <legend>Foto do {fase.toLowerCase()} <small>Opcional</small></legend>

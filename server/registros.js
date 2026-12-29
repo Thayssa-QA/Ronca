@@ -2,17 +2,17 @@ import { recursos, campo, relacoes, gruposProdutos, padraoWd40 } from './recurso
 import { banco, coluna, paraJson, paraSql, tabela } from './banco.js';
 import { ausente, conflito, invalido, id, dataValida, hoje, periodo, minutos, decimal, dinheiro, concluidas } from './regras.js';
 
-export function recurso(nome) {
+function recurso(nome) {
   if (!Object.hasOwn(recursos, nome)) ausente();
   return recursos[nome];
 }
 
-export async function obter(tx, nome, owner, identificador, opcional = false) {
+export async function obter(tx, nome, owner, identificador) {
   const r = recurso(nome);
   const [linha] = await tx`SELECT * FROM ${tabela(tx, r.tabela)}
     WHERE owner_id = ${owner} AND id = ${identificador} AND excluido_em IS NULL`;
-  if (!linha && !opcional) ausente();
-  return linha ? paraJson(linha) : null;
+  if (!linha) ausente();
+  return paraJson(linha);
 }
 
 export async function todos(tx, nome, owner) {
@@ -258,6 +258,7 @@ export function lerCampos(nome, corpo, anterior = {}) {
 }
 
 export async function validarVinculos(tx, nome, owner, valores) {
+  const registros = {};
   for (const [chave, alvo] of Object.entries(recurso(nome).refs || {})) {
     if (valores[chave] == null) continue;
     const ref = await obter(tx, alvo, owner, valores[chave]);
@@ -271,10 +272,12 @@ export async function validarVinculos(tx, nome, owner, valores) {
       const pecas = await associacoes(tx, 'pecaIds', owner, [ref.id]);
       if (!pecas.get(ref.id)?.includes(valores.pecaId)) invalido('A peça não está vinculada à atividade.');
     }
+    registros[chave] = ref;
   }
+  return registros;
 }
 
-export async function consumoAtivo(tx, owner, atividade) {
+async function consumoAtivo(tx, owner, atividade) {
   const tab = tabela(tx, 'movimentacoes_estoque');
   const [r] = await tx`SELECT 1 FROM ${tab} m WHERE m.owner_id = ${owner} AND m.atividade_id = ${atividade}
     AND m.tipo = 'CONSUMO' AND NOT EXISTS (SELECT FROM ${tab} e WHERE e.origem_id = m.id) LIMIT 1`;
@@ -287,7 +290,7 @@ async function conferirChecklist(tx, owner, chave, identificador) {
   }
 }
 
-async function aplicarRegras(tx, nome, owner, dados, anterior, links) {
+async function aplicarRegras(tx, nome, owner, dados, anterior, links, vinculos) {
   const r = { ...anterior, ...dados };
   switch (nome) {
     case 'projetos':
@@ -298,9 +301,8 @@ async function aplicarRegras(tx, nome, owner, dados, anterior, links) {
       break;
     case 'atividades': {
       if (r.intervaloMinutos > 1439) invalido('Intervalo inválido.');
-      const projeto = await obter(tx, 'projetos', owner, r.projetoId);
       if (!r.maoObraPropria) dados.valorHora = 0;
-      else if (!anterior.id || !anterior.maoObraPropria) dados.valorHora = projeto.valorHora;
+      else if (!anterior.id || !anterior.maoObraPropria) dados.valorHora = vinculos.projetoId.valorHora;
       dados.minutosEfetivos = minutos(r.inicio, r.termino, r.intervaloMinutos);
       if (anterior.id && r.data !== anterior.data && await consumoAtivo(tx, owner, anterior.id)) {
         conflito('Estorne o consumo da atividade antes de alterar a data.');
@@ -365,20 +367,20 @@ async function aplicarRegras(tx, nome, owner, dados, anterior, links) {
     }
     case 'manutencoes':
       periodo(r.data, r.proxima);
-      if (r.despesaId && !decimal(r.custo).equals((await obter(tx, 'despesas', owner, r.despesaId)).valorTotal)) {
+      if (vinculos.despesaId && !decimal(r.custo).equals(vinculos.despesaId.valorTotal)) {
         invalido('O custo da manutenção deve ser igual ao lançamento vinculado.');
       }
       break;
     case 'pendencias':
       periodo(r.inicio, r.prazo);
       if (r.status === 'CONCLUIDO') {
-        if (r.etapaId && (await obter(tx, 'etapas', owner, r.etapaId)).status !== 'CONCLUIDO') invalido('Conclua primeiro a etapa vinculada.');
+        if (vinculos.etapaId && vinculos.etapaId.status !== 'CONCLUIDO') invalido('Conclua primeiro a etapa vinculada.');
         await conferirChecklist(tx, owner, 'pendenciaId', r.id);
       }
       break;
     case 'checklists': {
       if (Boolean(r.etapaId) === Boolean(r.pendenciaId)) invalido('Informe uma etapa ou uma pendência.');
-      const pai = r.etapaId ? await obter(tx, 'etapas', owner, r.etapaId) : await obter(tx, 'pendencias', owner, r.pendenciaId);
+      const pai = vinculos.etapaId || vinculos.pendenciaId;
       if (!r.concluido && pai.status === 'CONCLUIDO') invalido('Reabra a tarefa antes de incluir itens pendentes.');
       break;
     }
@@ -433,6 +435,7 @@ export async function salvarEmTransacao(tx, nome, owner, identificador, corpo) {
     corpo = { ...corpo, categoriaId: categoria.id };
   }
   const { result, links, produtos } = lerCampos(nome, corpo, anterior);
+  const linksEnviados = Object.keys(links);
   const fixos = { etapas: ['projetoId', 'pecaId'], checklists: ['etapaId', 'pendenciaId'], manutencoes: ['ferramentaId'] };
   for (const chave of fixos[nome] || ['projetoId']) {
     if (anterior.id && Object.hasOwn(result, chave) && anterior[chave] !== result[chave]) invalido(`O vínculo ${chave} é definido no cadastro.`);
@@ -442,10 +445,10 @@ export async function salvarEmTransacao(tx, nome, owner, identificador, corpo) {
       links[chave] = anterior.id ? (await associacoes(tx, chave, owner, [anterior.id])).get(anterior.id) || [] : [];
     }
   }
-  await validarVinculos(tx, nome, owner, { ...anterior, ...result });
-  await aplicarRegras(tx, nome, owner, result, anterior, links);
+  const vinculos = await validarVinculos(tx, nome, owner, { ...anterior, ...result });
+  await aplicarRegras(tx, nome, owner, result, anterior, links, vinculos);
   const registro = anterior.id ? await atualizar(tx, nome, owner, anterior.id, result) : await inserir(tx, nome, { ownerId: owner, ...result });
-  for (const [chave, ids] of Object.entries(links)) await substituir(tx, chave, registro.id, ids);
+  for (const chave of linksEnviados) await substituir(tx, chave, registro.id, links[chave]);
   if (produtos) {
     for (const { produtoId } of produtos) await obter(tx, 'produtos', owner, produtoId);
     const usos = tabela(tx, 'atividades_produtos');

@@ -1,6 +1,6 @@
 import { hoje } from './api.js';
 
-export const rotulos = {
+const rotulos = {
   NAO_INICIADA: 'Não iniciada', EM_ANDAMENTO: 'Em andamento', PAUSADA: 'Pausada', CONCLUIDA: 'Concluída', CANCELADA: 'Cancelada',
   AGUARDANDO_AVALIACAO: 'Aguardando avaliação', AGUARDANDO_COMPRA: 'Aguardando compra', PENDENTE_RESTAURACAO: 'Pendente de restauração',
   EM_RESTAURACAO: 'Em restauração', NECESSITA_AJUSTES: 'Necessita de ajustes', AGUARDANDO_INSTALACAO: 'Aguardando instalação',
@@ -24,7 +24,7 @@ const pecas = ['AGUARDANDO_AVALIACAO', 'AGUARDANDO_COMPRA', 'PENDENTE_RESTAURACA
   'AGUARDANDO_INSTALACAO', 'RESTAURADA', 'SUBSTITUIDA', 'FINALIZADA'];
 const pagamentos = ['PREVISTA', 'PENDENTE', 'PAGA'];
 
-export function campo(chave, label, tipo = 'texto', config = {}) { return { chave, label, tipo, ...config }; }
+function campo(chave, label, tipo = 'texto', config = {}) { return { chave, label, tipo, ...config }; }
 const txt = (chave, label, requerido = false) => campo(chave, label, 'texto', { requerido });
 const area = (chave, label) => campo(chave, label, 'area');
 const dia = (chave, label, requerido = false) => campo(chave, label, 'data', { requerido, inicial: requerido ? hoje : '' });

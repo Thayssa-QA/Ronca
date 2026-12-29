@@ -17,8 +17,8 @@ function dataDeslocada(dias) {
   return data.toISOString().slice(0, 10);
 }
 
-export function FiltrosPainel({ filtros, aoMudar, recolhivel = true }) {
-  const [avancado, setAvancado] = useState(!recolhivel || Object.keys(filtros).some((c) => !['projetoId', 'de', 'ate'].includes(c)));
+export function FiltrosPainel({ filtros, aoMudar }) {
+  const [avancado, setAvancado] = useState(() => Object.keys(filtros).some((c) => !['projetoId', 'de', 'ate'].includes(c)));
   const [periodo, setPeriodo] = useState(filtros.de || filtros.ate ? 'personalizado' : '');
   const { listas, erro } = useListas(['projetos', 'veiculos', 'categorias-pecas', 'categorias-despesas', 'pecas', 'tipos-servicos']);
   const itens = (rota) => (listas[rota] || []).filter((item) =>
@@ -45,8 +45,8 @@ export function FiltrosPainel({ filtros, aoMudar, recolhivel = true }) {
       ]} />
       {periodo === 'personalizado' && [['de', 'De'], ['ate', 'Até']].map(([chave, label]) =>
         <CampoData key={chave} label={label} valor={filtros[chave]} aoMudar={(v) => mudar(chave, v)} />)}
-      {recolhivel && <button className={`botao ${avancado ? 'selecionado' : ''}`} type="button" aria-expanded={avancado}
-        onClick={() => setAvancado(!avancado)}><Filter size={16} />Mais filtros</button>}
+      <button className={`botao ${avancado ? 'selecionado' : ''}`} type="button" aria-expanded={avancado}
+        onClick={() => setAvancado(!avancado)}><Filter size={16} />Mais filtros</button>
       {Object.values(filtros).some(Boolean) && <button className="botao simples" type="button" onClick={() => { setPeriodo(''); aoMudar({}); }}>
         Limpar filtros</button>}
     </div>

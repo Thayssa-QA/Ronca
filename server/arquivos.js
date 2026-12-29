@@ -11,7 +11,7 @@ const tipos = ['application/pdf', 'image/jpeg', 'image/png', 'image/gif', 'image
 const emissor = 'ronca-upload';
 let bucket;
 
-export function armazenamento() {
+function armazenamento() {
   if (!bucket) {
     const url = process.env.SUPABASE_URL;
     const chave = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;

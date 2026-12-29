@@ -145,6 +145,16 @@ test('API Node com PostgreSQL, rewrite Vercel, armazenamento assinado e isolamen
   const atividade = await cadastro('atividades', { descricao: '=Lixamento', projetoId: projeto.id, tipoServicoId, data,
     inicio: '08:00', termino: '10:30', intervaloMinutos: 30, responsavel: 'Técnica', pecaIds: [peca.id] });
   assert.equal(atividade.minutosEfetivos, 120);
+  await t.test('preserva vínculos omitidos no PATCH e permite removê-los explicitamente', async () => {
+    const lerVinculo = () => admin`SELECT xmin::text AS versao FROM ${tabela(admin, 'atividades_pecas')}
+      WHERE atividade_id = ${atividade.id} AND peca_id = ${peca.id}`;
+    const [original] = await lerVinculo();
+    assert.deepEqual((await editar('atividades', atividade.id, { responsavel: 'Técnica' })).pecaIds, [peca.id]);
+    assert.deepEqual((await lerVinculo())[0], original);
+    assert.deepEqual((await editar('atividades', atividade.id, { pecaIds: [] })).pecaIds, []);
+    assert.equal((await lerVinculo()).length, 0);
+    assert.deepEqual((await editar('atividades', atividade.id, { pecaIds: [peca.id] })).pecaIds, [peca.id]);
+  });
   await cadastro('movimentacoes', { produtoId: produto.id, tipo: 'ENTRADA', quantidade: 10, valorUnitario: 12, despesaId: despesa.id });
   const pedido = { produtoId: produto.id, tipo: 'CONSUMO', quantidade: 3, atividadeId: atividade.id };
   const chave = randomUUID();

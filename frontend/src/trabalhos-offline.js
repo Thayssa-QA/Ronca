@@ -7,7 +7,7 @@ export const trabalhoPendente = (trabalho) => !trabalho.idServidor || (trabalho.
 export const trabalhosLocais = (owner) => listarLocais('trabalhos', String(owner));
 
 const diaLocal = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Recife' });
-let sincronizando;
+const sincronizacoes = new Map();
 
 export async function guardarTrabalho({ trabalho, peca, descricao, arquivo, chave }) {
   const owner = sessao.obter()?.usuario.id;
@@ -22,7 +22,7 @@ export async function guardarTrabalho({ trabalho, peca, descricao, arquivo, chav
       idServidor: trabalho.id, iniciadoEm: trabalho.iniciadoEm, pecaId: trabalho.pecaId, projetoId: trabalho.projetoId,
       pecaNome: trabalho.pecaNome, descricao: trabalho.descricao, antesId: trabalho.antesId,
     };
-    await alterarTrabalho(conta, chaveLocal, criar, (atual) => atual.finalizadoEm ? {} :
+    await alterarTrabalho(conta, chaveLocal, criar, (atual) => atual.finalizadoEm ? null :
       { finalizadoEm, arquivoDepois: arquivo, chaveDepois: chave, erro: '' });
   } else {
     await alterarTrabalho(conta, chave, {}, { pecaId: peca.id, projetoId: peca.projetoId, pecaNome: peca.nome,
@@ -87,9 +87,14 @@ async function enviarPendencias(owner, repetir) {
 }
 
 export function sincronizarTrabalhos(owner, repetir = false) {
-  if (sincronizando) return sincronizando;
-  const enviar = () => enviarPendencias(owner, repetir);
-  sincronizando = (navigator.locks ? navigator.locks.request('ronca-trabalhos-' + owner, enviar) : enviar())
-    .finally(() => { sincronizando = null; });
-  return sincronizando;
+  const anterior = sincronizacoes.get(owner);
+  if (anterior && (!repetir || anterior.repetir)) return anterior.tarefa;
+  const enviar = () => navigator.locks
+    ? navigator.locks.request('ronca-trabalhos-' + owner, () => enviarPendencias(owner, repetir))
+    : enviarPendencias(owner, repetir);
+  const tarefa = (anterior ? anterior.tarefa.catch(() => {}).then(enviar) : enviar()).finally(() => {
+    if (sincronizacoes.get(owner)?.tarefa === tarefa) sincronizacoes.delete(owner);
+  });
+  sincronizacoes.set(owner, { repetir, tarefa });
+  return tarefa;
 }

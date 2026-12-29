@@ -49,6 +49,7 @@ export function alterarTrabalho(conta, chave, criar, alteracoes) {
       const atual = pedido.result || criar;
       if (!atual) return;
       const novosCampos = typeof alteracoes === 'function' ? alteracoes(atual) : alteracoes;
+      if (!novosCampos) return;
       dados.put({ ...atual, ...novosCampos, conta, chave });
     };
   });

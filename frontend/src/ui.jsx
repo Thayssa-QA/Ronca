@@ -85,17 +85,19 @@ export function Selecao({ label, valor, aoMudar, opcoes, vazio, requerido = fals
 export const opcoes = (valores) => valores.map((id) => ({ id, nome: rotulo(id) }));
 export const opcoesRegistro = (rota, itens = []) => itens.map((item) => ({ id: item.id, nome: nomeRegistro(rota, item) }));
 
-export function useDados(rota, revisao = 0) {
-  const [estado, setEstado] = useState({ dados: null, erro: '', carregando: Boolean(rota) });
+export function useDados(rota, revisao = 0, { manterDados = false } = {}) {
+  const [estado, setEstado] = useState({ rota, dados: null, erro: '', carregando: Boolean(rota) });
   useEffect(() => {
-    if (!rota) { setEstado({ dados: null, erro: '', carregando: false }); return; }
+    if (!rota) { setEstado({ rota, dados: null, erro: '', carregando: false }); return; }
     const abort = new AbortController();
-    setEstado({ dados: null, erro: '', carregando: true });
-    api(rota, { signal: abort.signal }).then((dados) => setEstado({ dados, erro: '', carregando: false })).catch((erro) => {
-      if (!abort.signal.aborted) setEstado({ dados: null, erro: erro.message, carregando: false });
+    setEstado((atual) => ({ rota, dados: manterDados && atual.rota === rota ? atual.dados : null, erro: '', carregando: true }));
+    api(rota, { signal: abort.signal }).then((dados) => {
+      if (!abort.signal.aborted) setEstado({ rota, dados, erro: '', carregando: false });
+    }).catch((erro) => {
+      if (!abort.signal.aborted) setEstado({ rota, dados: null, erro: erro.message, carregando: false });
     });
     return () => abort.abort();
-  }, [rota, revisao]);
+  }, [rota, revisao, manterDados]);
   return estado;
 }
 

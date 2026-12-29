@@ -43,7 +43,7 @@ export function query(params = {}) {
   return valores.length ? '?' + new URLSearchParams(valores).toString() : '';
 }
 
-export class ErroRequisicao extends Error {
+class ErroRequisicao extends Error {
   constructor(mensagem, status) {
     super(mensagem);
     this.status = status;

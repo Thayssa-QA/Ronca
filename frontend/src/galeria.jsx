@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download, FileText, Image, ImagePlus, Images, Trash2, X } from 'lucide-react';
 import { api, baixar, dataBr, hoje, query } from './api.js';
 import { EscolherArquivos } from './campo-arquivos.jsx';
@@ -12,6 +12,17 @@ const origem = {
   veiculoId: ['veiculos', 'Veículo'], projetoId: ['projetos', 'Projeto'], pecaId: ['pecas', 'Peça'], etapaId: ['etapas', 'Etapa'],
   atividadeId: ['atividades', 'Atividade do diário'], despesaId: ['despesas', 'Comprovante da despesa'],
 };
+
+function mudarVinculo(valores, campo, valor) {
+  const novos = { ...valores, [campo]: valor };
+  if (campo === 'veiculoId' || campo === 'projetoId') {
+    for (const chave of Object.keys(origem)) {
+      if (chave !== 'veiculoId' && chave !== campo) delete novos[chave];
+    }
+  }
+  if (campo === 'pecaId') delete novos.etapaId;
+  return novos;
+}
 
 function SelecionarVinculo({ campo, valor, valores, listas, aoMudar, requerido }) {
   const [rota, titulo] = origem[campo];
@@ -39,13 +50,7 @@ export function Galeria({ parametros, revisao, atualizar, notificar }) {
 
   function filtrar(campo, valor) {
     setPagina(0);
-    setFiltros((atual) => {
-      const novos = { ...atual, [campo]: valor };
-      if (campo === 'projetoId') Object.keys(origem).filter((c) => !['projetoId', 'veiculoId'].includes(c)).forEach((c) => delete novos[c]);
-      if (campo === 'veiculoId') Object.keys(origem).filter((c) => c !== 'veiculoId').forEach((c) => delete novos[c]);
-      if (campo === 'pecaId') delete novos.etapaId;
-      return novos;
-    });
+    setFiltros((atual) => mudarVinculo(atual, campo, valor));
   }
 
   return <>
@@ -131,13 +136,8 @@ function Upload({ listas, erroListas, iniciais, somenteFoto, aoFechar }) {
   const enviando = progresso > 0;
   const unico = arquivos.length === 1 ? arquivos[0] : null;
 
-  function mudar(c, v) {
-    setValores((a) => {
-      const n = { ...a, [c]: v };
-      if (c === 'projetoId') Object.keys(origem).filter((k) => !['projetoId', 'veiculoId'].includes(k)).forEach((k) => delete n[k]);
-      if (c === 'pecaId') delete n.etapaId;
-      return n;
-    });
+  function mudar(campo, valor) {
+    setValores((atuais) => mudarVinculo(atuais, campo, valor));
   }
 
   function adicionar(selecionados) {
@@ -256,32 +256,40 @@ function Comparacao({ filtros, catalogos, erroCatalogos, aoFechar }) {
   const { dados: depois, erro: erroDepois, carregando: carregandoDepois } = useDados('/anexos' + query({ ...base, fase: 'DEPOIS' }));
   const { listas: catalogosComparacao, erro: erroListas } = useListas(catalogos ? [] : ['projetos', 'pecas']);
   const listas = catalogos || catalogosComparacao;
-  const fAntes = atual.antes || antes?.itens[0]?.id;
-  const fDepois = atual.depois || depois?.itens[0]?.id;
+  const fotosAntes = antes?.itens.filter((anexo) => anexo.tipo.startsWith('image/')) || [];
+  const fotosDepois = depois?.itens.filter((anexo) => anexo.tipo.startsWith('image/')) || [];
+  const fAntes = atual.antes || fotosAntes[0]?.id;
+  const fDepois = atual.depois || fotosDepois[0]?.id;
   const uAntes = useArquivo(fAntes, null, carregarFotoOriginal);
   const uDepois = useArquivo(fDepois, null, carregarFotoOriginal);
-  useEffect(() => { setAtual({}); }, [projetoId, pecaId]);
+  const temFotos = Boolean(fAntes && fDepois);
+  const erro = erroAntes || erroDepois || erroCatalogos || erroListas;
+  const indisponivel = uAntes === false || uDepois === false;
   return <Dialogo titulo="Comparar antes e depois" aoFechar={aoFechar} largo>
     <div className="formulario">
-      <Falha mensagem={erroAntes || erroDepois || erroCatalogos || erroListas} />
+      <Falha mensagem={erro} />
       <div className="grade-formulario">
         <SelecionarVinculo campo="projetoId" valor={projetoId} valores={{ projetoId, veiculoId: filtros.veiculoId }} listas={listas}
-          aoMudar={(v) => { setProjeto(v); setPeca(''); }} />
-        <SelecionarVinculo campo="pecaId" valor={pecaId} valores={{ projetoId }} listas={listas} aoMudar={setPeca} />
+          aoMudar={(v) => { setProjeto(v); setPeca(''); setAtual({}); }} />
+        <SelecionarVinculo campo="pecaId" valor={pecaId} valores={{ projetoId }} listas={listas}
+          aoMudar={(v) => { setPeca(v); setAtual({}); }} />
         <Selecao label="Antes" valor={fAntes} aoMudar={(id) => setAtual({ ...atual, antes: id })} vazio={fAntes ? undefined : 'Nenhuma foto'}
-          opcoes={opcoesRegistro('anexos', antes?.itens)} />
+          opcoes={opcoesRegistro('anexos', fotosAntes)} />
         <Selecao label="Depois" valor={fDepois} aoMudar={(id) => setAtual({ ...atual, depois: id })} vazio={fDepois ? undefined : 'Nenhuma foto'}
-          opcoes={opcoesRegistro('anexos', depois?.itens)} />
+          opcoes={opcoesRegistro('anexos', fotosDepois)} />
       </div>
-      {carregandoAntes || carregandoDepois ? <Carregando /> : fAntes && fDepois ?
-        <><div className="comparacao">
-          {uAntes && <img src={uAntes} alt="Antes da restauração" />}
-          {uDepois && <img src={uDepois} alt="Depois da restauração" style={{ clipPath: `inset(0 0 0 ${mistura}%)` }} />}
+      {(carregandoAntes || carregandoDepois || (temFotos && !indisponivel && (!uAntes || !uDepois))) && <Carregando />}
+      {temFotos && indisponivel && <Falha mensagem="Não foi possível carregar as duas fotos para comparação." />}
+      {temFotos && uAntes && uDepois && <>
+        <div className="comparacao">
+          <img src={uAntes} alt="Antes da restauração" />
+          <img src={uDepois} alt="Depois da restauração" style={{ clipPath: `inset(0 0 0 ${mistura}%)` }} />
           <span className="divisor-foto" style={{ left: mistura + '%' }} /><span className="legenda-foto esquerda">Antes</span>
           <span className="legenda-foto direita">Depois</span>
         </div><label className="campo"><span>Posição da divisão</span>
-          <input type="range" min="0" max="100" value={mistura} onChange={(e) => setMistura(Number(e.target.value))} /></label></>
-        : <Vazio icone={Images} titulo="Comparação indisponível" detalhe="Adicione uma fotografia na fase Antes e outra na fase Depois." />}
+          <input type="range" min="0" max="100" value={mistura} onChange={(e) => setMistura(Number(e.target.value))} /></label></>}
+      {!erro && !carregandoAntes && !carregandoDepois && !temFotos &&
+        <Vazio icone={Images} titulo="Comparação indisponível" detalhe="Adicione uma fotografia na fase Antes e outra na fase Depois." />}
     </div>
   </Dialogo>;
 }
